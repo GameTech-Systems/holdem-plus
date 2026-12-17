@@ -1341,3 +1341,22 @@ def test_last_hand_hand_descriptions_match_the_history_entry():
     state = client.get(f"/tables/{table_id}/state").json()
     entry = client.get(f"/tables/{table_id}/hands").json()["hands"][0]
     assert state["last_hand"]["hand_descriptions"] == entry["hand_descriptions"]
+
+
+def test_state_carries_display_names_for_seated_players():
+    table_id = make_table(max_seats=2)
+    p0, p1 = make_guest("Ann"), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    names = client.get(f"/tables/{table_id}/state").json()["display_names"]
+    assert names[p0] == "Ann"
+    assert names[p1].startswith("Guest-")
+
+
+def test_guest_display_name_is_trimmed_and_capped():
+    resp = client.post("/guest", json={"display_name": "  A  very\n long name that keeps going and going  "})
+    name = resp.json()["display_name"]
+    assert "\n" not in name and not name.startswith(" ")
+    assert len(name) <= 24
+    blank = client.post("/guest", json={"display_name": "   "}).json()["display_name"]
+    assert blank.startswith("Guest-")

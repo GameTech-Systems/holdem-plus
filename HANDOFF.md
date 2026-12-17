@@ -6,7 +6,26 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-11-26): confirm the update landed, cross-link the pages
+## 0. Latest session (2026-12-17): automated browser pass (ledger step S1)
+
+**Ran.** Playwright at 390, 820 and 1440 px through every POLISH_PLAN Phase 0 item: report in
+`docs/BROWSER_PASS_2026-12.md`, screenshots in `docs/browser-pass-2026-12/`, re-runnable script
+`tools/browser_pass.js`. The container could not reach the Render host, so the scripted pass ran on `main` served
+locally; the live URL was opened separately in a cloud browser and matches. Changes now arrive by branch and pull
+request; the zip workflow stays as the fallback.
+
+**Fixed.** Seats overlapping on phones at 4 and 6 seats (felt becomes a board-on-top, two-column panel below
+640 px); side and bottom seats hanging off the felt on wider screens; ids shown instead of typed names (`/state`
+now has `display_names`, names capped at 24 characters and escaped in the banner); the hint stuck on "Showing how
+that hand played out…" when an all-in ended the game (now names the winner and offers a new table); the stale "to
+act" highlight and bet during a reveal. 246 tests pass.
+
+**Not verified.** A person on a real phone and laptop (the next step, S2, uses the report as its checklist). Open
+from the report: the cold start (about 26 s), and the dark demo next to the light guide.
+
+---
+
+## 0b. Previous session (2026-11-26): confirm the update landed, cross-link the pages
 
 **The update zip worked, on real GitHub.** Fresh clone of `main`: `unpack-zip.yml` and `tests.yml` are the delivered
 versions byte for byte, the stray root `unpack-zip.yml` is gone, and commit `dba8e71` by `github-actions[bot]`
@@ -31,69 +50,20 @@ pass on the edited tree.
 at phone width and dark/light contrast are unseen. Whether the "Equity simulation" and "Tests" workflows are green
 on GitHub is also unknown from here (the connector can read files but not Actions runs).
 
----
 
-## 0b. Previous pass (2026-11-25): verify the hand upload, make zip updates work
-
-**Starting point.** The previous session's audit work had been uploaded by hand because its zip/workflow attempt
-failed. Checked from a fresh clone of `main` at `00a32c9`.
-
-**Verified, all good.**
-- Every uploaded file is in the right place and byte-identical to the copy in the Claude project: `static/index.html`,
-  `static/strategy.html`, `sim/{holdem_plus_equity.c,README.md,cross_check.py,edge_cases.py,exhaustive_check.py,
-  third_card_odds.py,check_published.py}`, `.github/workflows/equity-sim.yml`, `HANDOFF.md`, and the engine, API and
-  test files.
-- `pytest`: **244 passed**.
-- Simulation pipeline, run end to end exactly as the workflow does: clean build, `--selftest`, exhaustive 7,462-hand
-  ordering, 24 edge cases, 40,000-showdown cross-check, six invalid-argument rejections, third-card odds
-  assertions, then a full default-seed run (41 s) that reproduces `strategy.html`'s embedded data exactly.
-- The Strategy Guide's prose numbers match the data (list in `docs/AUDIT_2026-11.md`).
-
-**Found and fixed (all now applied to `main`).**
-1. **`sim/run_checks.sh` never existed.** `unpack-zip.yml` calls it, so any zip touching `sim/` or `static/` would
-   have failed at validation, and the previous session's "every step passed locally" did not cover this. Created.
-2. **The unpack allowlist was far too narrow**: only `sim/*`, `static/strategy.html` and three root docs, so a zip
-   containing `static/index.html`, `api.py`, any test, or `orchestrator.py` was refused. Widened (rules in
-   `ORIENTATION.md`); legal and deployment files stay protected.
-3. **Unsafe paths were silently rewritten.** `../x.py` and `C:/x.py` were treated as a "wrapper folder" and stripped
-   to `x.py` before the safety check ran. Now refused first. (Never an escape from the repo, but wrong.)
-4. **Zip names with spaces broke the commit step** (`xargs` split on whitespace). Fixed with `xargs -d '\n'`.
-5. Validation now matches the change: docs-only zips run nothing, Python changes run pytest, `sim/` or strategy-page
-   changes run the full simulation checks, and a failure writes a "nothing was committed" note to the run summary.
-6. **`POLISH_PLAN.md` had been deleted** on 2026-09-11 (commit `dab98db`) and never restored, though this file and
-   the README lean on it. Restored, condensed and updated.
-7. A stray duplicate `unpack-zip.yml` sat in the repo root (the real one is in `.github/workflows/`). Delete it.
-8. Root `README.md` predated `sim/` and the Strategy Guide. Updated.
-9. New `tests.yml` runs pytest on every push and pull request (nothing did before; only the simulation workflow ran
-   automatically, and only for `sim/` paths).
-
-**Rehearsal.** The workflow's real `run:` blocks were extracted from the YAML and run against a local bare git
-remote with about 30 zips: good, wrapper-folder, spaces in the name, docs-only, workflow file without a token,
-unchanged files, no zip, corrupt zip, symlink, traversal, absolute and drive paths, protected and disallowed
-files, oversized, too many files, duplicates across zips, a zip with a failing test, and a zip with a tampered
-strategy-page number. The last two were run with the real validation and correctly committed nothing and left the
-zip in place. `actionlint` is clean on all three workflows.
-
-**Not verified at the time** (status now): the unpack workflow had never run on GitHub (**it has now, and worked**);
-`tests.yml` and `equity-sim.yml` runs are still unconfirmed; the connector used by Claude sessions is **read-only**,
-so a session cannot push and ships a zip instead; the live Render site was not reachable from a session; nothing has
-been looked at in a real browser, including the Strategy Guide at phone width and the Phase 0.5c reveal sequence.
+For older sessions see git history.
 
 ---
 
 ## 1. Do these next, in order
 
-1. On GitHub, Actions: confirm **Tests** and **Equity simulation** are green (run "Equity simulation" once from
-   "Run workflow" if it has not run since the update; it also attaches `results.json`).
-2. Upload this session's zip (`static/index.html`, `static/strategy.html`, `README.md`, `HANDOFF.md`,
-   `POLISH_PLAN.md`). "Unpack uploaded zip" should go green in about 3 minutes; it runs the full simulation checks
-   because the strategy page changed.
-3. Look at both pages in a real browser, phone and desktop: the new header link on `/app/` (does it wrap badly on a
-   narrow screen? does it open a new tab?) and the top link and closing line on `/app/strategy.html`. Then the
-   Phase 0 click-through in `POLISH_PLAN.md`, which still blocks calling Phase 0.5 done.
-4. Optional: add a `WORKFLOW_PAT` secret so future zips may also carry workflow files.
-5. Open decisions: the `TRADEMARKS.md` entity-name mismatch ("GamingTech, LLC" vs "GameTech Systems"), and posting
-   `welcome_message.md` to GitHub Discussions.
+1. Merge the S1 pull request; Render deploys `main`. Then the owner's click-through on a real phone and laptop
+   (ledger S2), using `docs/BROWSER_PASS_2026-12.md` as the checklist.
+2. S3: fix anything S2 finds, then hand-history pagination, a visible fetch-failure state, and a rigged 3+ player
+   side-pot test (POLISH_PLAN Phase 1).
+3. S4: rate limits, table caps, idle cleanup and a "waking up" state for the public demo.
+4. Open decisions: the `TRADEMARKS.md` entity-name mismatch, and posting `welcome_message.md` to GitHub
+   Discussions.
 
 ---
 

@@ -1,0 +1,309 @@
+{
+  "base": "http://localhost:8000",
+  "results": [
+    {
+      "id": "landing-phone",
+      "status": "OK",
+      "detail": "horizontal overflow 0px; cross-link nav height 63px, link 119x17",
+      "shot": "01-landing-phone.jpg"
+    },
+    {
+      "id": "landing-tablet",
+      "status": "OK",
+      "detail": "horizontal overflow 0px; cross-link nav height 21px, link 119x17",
+      "shot": "01-landing-tablet.jpg"
+    },
+    {
+      "id": "landing-desktop",
+      "status": "OK",
+      "detail": "horizontal overflow 0px; cross-link nav height 21px, link 119x17",
+      "shot": "01-landing-desktop.jpg"
+    },
+    {
+      "id": "guide-views-phone",
+      "status": "OK",
+      "detail": "7 views x 2 table sizes each draw 169 cells"
+    },
+    {
+      "id": "guide-layout-phone",
+      "status": "OK",
+      "detail": "page overflow 0px; chart 480px wide (scrolls inside its box on narrow screens)"
+    },
+    {
+      "id": "guide-datatable-phone",
+      "status": "OK",
+      "detail": "170 rows in the data table",
+      "shot": "03-guide-datatable-phone.jpg"
+    },
+    {
+      "id": "guide-3card-phone",
+      "status": "OK",
+      "detail": "page overflow 0px, clipped cells 0",
+      "shot": "04-guide-3card-phone.jpg"
+    },
+    {
+      "id": "guide-links-phone",
+      "status": "OK",
+      "detail": "top link -> index.html; play links: index.html, index.html"
+    },
+    {
+      "id": "guide-views-tablet",
+      "status": "OK",
+      "detail": "7 views x 2 table sizes each draw 169 cells"
+    },
+    {
+      "id": "guide-layout-tablet",
+      "status": "OK",
+      "detail": "page overflow 0px; chart 640px wide (scrolls inside its box on narrow screens)"
+    },
+    {
+      "id": "guide-datatable-tablet",
+      "status": "OK",
+      "detail": "170 rows in the data table",
+      "shot": "03-guide-datatable-tablet.jpg"
+    },
+    {
+      "id": "guide-3card-tablet",
+      "status": "OK",
+      "detail": "page overflow 0px, clipped cells 0",
+      "shot": "04-guide-3card-tablet.jpg"
+    },
+    {
+      "id": "guide-links-tablet",
+      "status": "OK",
+      "detail": "top link -> index.html; play links: index.html, index.html"
+    },
+    {
+      "id": "guide-views-desktop",
+      "status": "OK",
+      "detail": "7 views x 2 table sizes each draw 169 cells"
+    },
+    {
+      "id": "guide-layout-desktop",
+      "status": "OK",
+      "detail": "page overflow 0px; chart 640px wide (scrolls inside its box on narrow screens)"
+    },
+    {
+      "id": "guide-datatable-desktop",
+      "status": "OK",
+      "detail": "170 rows in the data table",
+      "shot": "03-guide-datatable-desktop.jpg"
+    },
+    {
+      "id": "guide-3card-desktop",
+      "status": "OK",
+      "detail": "page overflow 0px, clipped cells 0",
+      "shot": "04-guide-3card-desktop.jpg"
+    },
+    {
+      "id": "guide-links-desktop",
+      "status": "OK",
+      "detail": "top link -> index.html; play links: index.html, index.html"
+    },
+    {
+      "id": "demo-phone",
+      "status": "OK",
+      "detail": "\"Hands played so far\" (2), 2 entries",
+      "shot": "06-demo-history-phone.jpg"
+    },
+    {
+      "id": "demo-mid-phone",
+      "status": "SEEN",
+      "detail": "mid-hand screenshot for review",
+      "shot": "05-demo-midhand-phone.jpg"
+    },
+    {
+      "id": "demo-desktop",
+      "status": "OK",
+      "detail": "\"Hands played so far\" (2), 2 entries",
+      "shot": "06-demo-history-desktop.jpg"
+    },
+    {
+      "id": "demo-mid-desktop",
+      "status": "SEEN",
+      "detail": "mid-hand screenshot for review",
+      "shot": "05-demo-midhand-desktop.jpg"
+    },
+    {
+      "id": "hu-start-phone",
+      "status": "SEEN",
+      "detail": "heads-up table after start",
+      "shot": "07-hu-start-phone.jpg"
+    },
+    {
+      "id": "hu-facing-bet-phone",
+      "status": "OK",
+      "detail": "hint \"Your turn. Current bet: 4 (2 to call).\", felt shows [\"Bet: 4\",\"Bet: 2\"]",
+      "shot": "08-hu-facing-raise-phone.jpg"
+    },
+    {
+      "id": "hu-names-phone",
+      "status": "OK",
+      "detail": "seat labels: [\"Ann\",\"Bo (you)\"] (players typed names Ann and Bo)"
+    },
+    {
+      "id": "rabbit-hunt-phone",
+      "status": "OK",
+      "detail": "clicked \"Rabbit hunt that fold\" after folding on the turn",
+      "shot": "10-hu-rabbit-hunt-phone.jpg"
+    },
+    {
+      "id": "banner-after-deep-hand-phone",
+      "status": "SEEN",
+      "detail": "last-hand banner after the next hand played to the river",
+      "shot": "11-hu-banner-after-next-hand-phone.jpg"
+    },
+    {
+      "id": "history-phone",
+      "status": "OK",
+      "detail": "2 entries, rabbit hunt logged: true, winner rows highlighted: 1",
+      "shot": "12-hu-history-phone.jpg"
+    },
+    {
+      "id": "hu-overflow-phone",
+      "status": "OK",
+      "detail": "page horizontal overflow during play: 0px"
+    },
+    {
+      "id": "hu-start-desktop",
+      "status": "SEEN",
+      "detail": "heads-up table after start",
+      "shot": "07-hu-start-desktop.jpg"
+    },
+    {
+      "id": "hu-facing-bet-desktop",
+      "status": "OK",
+      "detail": "hint \"Your turn. Current bet: 4 (2 to call).\", felt shows [\"Bet: 4\",\"Bet: 2\"]",
+      "shot": "08-hu-facing-raise-desktop.jpg"
+    },
+    {
+      "id": "hu-names-desktop",
+      "status": "OK",
+      "detail": "seat labels: [\"Ann\",\"Bo (you)\"] (players typed names Ann and Bo)"
+    },
+    {
+      "id": "rabbit-hunt-desktop",
+      "status": "OK",
+      "detail": "clicked \"Rabbit hunt that fold\" after folding on the turn",
+      "shot": "10-hu-rabbit-hunt-desktop.jpg"
+    },
+    {
+      "id": "banner-after-deep-hand-desktop",
+      "status": "SEEN",
+      "detail": "last-hand banner after the next hand played to the river",
+      "shot": "11-hu-banner-after-next-hand-desktop.jpg"
+    },
+    {
+      "id": "history-desktop",
+      "status": "OK",
+      "detail": "2 entries, rabbit hunt logged: true, winner rows highlighted: 1",
+      "shot": "12-hu-history-desktop.jpg"
+    },
+    {
+      "id": "hu-overflow-desktop",
+      "status": "OK",
+      "detail": "page horizontal overflow during play: 0px"
+    },
+    {
+      "id": "allin-reveal-phone",
+      "status": "OK",
+      "detail": "1.2s board=3 faceup=2/2 | 2.5s board=3 faceup=3/3 | 3.7s board=3 faceup=3/3 | 5.0s board=4 faceup=3/3 | 6.2s board=5 faceup=3/3 | 7.5s board=5 faceup=3/3 desc=[\"Full House, Fours full of Fives\",\"Straight, Eight-high\"] | 8.7s board=5 faceup=3/3 desc=[\"Full House, Fours full of Fives\",\"Straight, Eight-high\"]",
+      "shot": "13-allin-reveal-phone-0.jpg, 13-allin-reveal-phone-2.jpg, 13-allin-reveal-phone-4.jpg, 13-allin-reveal-phone-6.jpg"
+    },
+    {
+      "id": "allin-skip-phone",
+      "status": "CHECK",
+      "detail": "tournament status after the all-in: complete; ran the skip test on a fresh table"
+    },
+    {
+      "id": "allin-skip-phone",
+      "status": "OK",
+      "detail": "Skip shown: true; after click hint \"Tournament complete: Bo has all the chips.\"",
+      "shot": "14-allin-after-skip-phone.jpg"
+    },
+    {
+      "id": "allin-reveal-desktop",
+      "status": "OK",
+      "detail": "1.2s board=3 faceup=2/2 | 2.6s board=3 faceup=3/3 | 3.8s board=3 faceup=3/3 | 5.2s board=4 faceup=3/3 | 6.4s board=5 faceup=3/3 | 7.8s board=5 faceup=3/3 desc=[\"Full House, Sixes full of Twos\",\"Straight, Seven-high\"] | 9.0s board=5 faceup=3/3 desc=[\"Full House, Sixes full of Twos\",\"Straight, Seven-high\"]",
+      "shot": "13-allin-reveal-desktop-0.jpg, 13-allin-reveal-desktop-2.jpg, 13-allin-reveal-desktop-4.jpg, 13-allin-reveal-desktop-6.jpg"
+    },
+    {
+      "id": "allin-skip-desktop",
+      "status": "CHECK",
+      "detail": "tournament status after the all-in: complete; ran the skip test on a fresh table"
+    },
+    {
+      "id": "allin-skip-desktop",
+      "status": "OK",
+      "detail": "Skip shown: true; after click hint \"Tournament complete: Ann has all the chips.\"",
+      "shot": "14-allin-after-skip-desktop.jpg"
+    },
+    {
+      "id": "normal-showdown-desktop",
+      "status": "OK",
+      "detail": "showdown beat appeared after a checked-down hand",
+      "shot": "15-normal-showdown-beat-desktop.jpg"
+    },
+    {
+      "id": "seats4-phone",
+      "status": "OK",
+      "detail": "overlapping seat pairs 0, seats outside the felt 0, seats over the board 0, page overflow 0px",
+      "shot": "16-seats4-phone.jpg"
+    },
+    {
+      "id": "seats4-showdown-phone",
+      "status": "SEEN",
+      "detail": "showdown descriptions on the felt",
+      "shot": "17-seats4-showdown-phone.jpg"
+    },
+    {
+      "id": "seats4-tablet",
+      "status": "OK",
+      "detail": "overlapping seat pairs 0, seats outside the felt 0, seats over the board 0, page overflow 0px",
+      "shot": "16-seats4-tablet.jpg"
+    },
+    {
+      "id": "seats4-desktop",
+      "status": "OK",
+      "detail": "overlapping seat pairs 0, seats outside the felt 0, seats over the board 0, page overflow 0px",
+      "shot": "16-seats4-desktop.jpg"
+    },
+    {
+      "id": "seats4-showdown-desktop",
+      "status": "SEEN",
+      "detail": "showdown descriptions on the felt",
+      "shot": "17-seats4-showdown-desktop.jpg"
+    },
+    {
+      "id": "seats6-phone",
+      "status": "OK",
+      "detail": "overlapping seat pairs 0, seats outside the felt 0, seats over the board 0, page overflow 0px",
+      "shot": "16-seats6-phone.jpg"
+    },
+    {
+      "id": "seats6-showdown-phone",
+      "status": "SEEN",
+      "detail": "showdown descriptions on the felt",
+      "shot": "17-seats6-showdown-phone.jpg"
+    },
+    {
+      "id": "seats6-tablet",
+      "status": "OK",
+      "detail": "overlapping seat pairs 0, seats outside the felt 0, seats over the board 0, page overflow 0px",
+      "shot": "16-seats6-tablet.jpg"
+    },
+    {
+      "id": "seats6-desktop",
+      "status": "OK",
+      "detail": "overlapping seat pairs 0, seats outside the felt 0, seats over the board 0, page overflow 0px",
+      "shot": "16-seats6-desktop.jpg"
+    },
+    {
+      "id": "seats6-showdown-desktop",
+      "status": "SEEN",
+      "detail": "showdown descriptions on the felt",
+      "shot": "17-seats6-showdown-desktop.jpg"
+    }
+  ],
+  "errors": []
+}

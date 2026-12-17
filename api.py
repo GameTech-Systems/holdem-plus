@@ -334,6 +334,17 @@ class GuestCreateRequest(BaseModel):
     display_name: Optional[str] = None
 
 
+# Display names are shown on the felt, so keep them short and single-line.
+MAX_DISPLAY_NAME_LENGTH = 24
+
+
+def _clean_display_name(raw: Optional[str]) -> Optional[str]:
+    if raw is None:
+        return None
+    name = " ".join(raw.split())[:MAX_DISPLAY_NAME_LENGTH].strip()
+    return name or None
+
+
 class CreateTableRequest(BaseModel):
     max_seats: int = 10
     starting_stack: int = 40  # matches the source spec's Simple Format Option
@@ -517,6 +528,10 @@ def _serialize_state(session: TableSession, viewer_player_id: Optional[str]) -> 
         "status": session.status,
         "max_seats": session.max_seats,
         "seated_players": list(session.player_ids),
+        # player_id -> the name the guest typed, so the client can label
+        # seats, turn hints, the last-hand banner and hand history with
+        # names instead of raw ids. Public at a real table too.
+        "display_names": {pid: GUESTS.get(pid, pid[:6]) for pid in session.player_ids},
         # Cheap to include unconditionally (an int) so the client can show
         # a "Hand History (N)" label without a separate round trip just
         # to learn N -- the full log itself is still a separate fetch
@@ -613,7 +628,7 @@ def health() -> dict:
 @app.post("/guest")
 def create_guest(payload: GuestCreateRequest) -> dict:
     player_id = uuid.uuid4().hex[:12]
-    display_name = payload.display_name or f"Guest-{player_id[:4]}"
+    display_name = _clean_display_name(payload.display_name) or f"Guest-{player_id[:4]}"
     GUESTS[player_id] = display_name
     return {"player_id": player_id, "display_name": display_name}
 

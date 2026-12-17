@@ -1,0 +1,31 @@
+# Ledger plan · Hold'em Plus (key `hp`)
+
+Mirrors the public steps in the owner's private GameTech ledger. One Code step is one session and one pull request. Status: `[ ]` to do, `[x]` done, `[~]` ongoing.
+
+## Phase 0 · Verify and harden the live demo
+- [~] S5 Outside AI audits and LLM reviews (ongoing) (Sonnet · high)
+- [x] S1 Automated browser pass of the live demo and Strategy Guide (Sonnet · medium)
+- [ ] S2 Your click-through on a real phone and laptop (owner)
+- [ ] S3 Fix what the browser passes found, and finish hand history (Sonnet · high)
+- [ ] S4 Protect the public demo: limits, cleanup and a warm start (Sonnet · high)
+
+## Phase 1 · Strategy Guide for every table size
+- [ ] S6 Equity simulator for every table size, 2 to 10 players (Opus · high)
+- [ ] S7 Strategy Guide: table-size selector and short-handed / full-ring charts (Sonnet · high)
+- [ ] S8 Strategy sections for 3 to 5 handed and 7 to 10 handed play (Sonnet · high)
+- [ ] S9 Conditional third-card calculator (Sonnet · high)
+- [ ] S10 Glossary, one name for the third card, and a worked example hand (Haiku · medium)
+
+## Phase 2 · Demo polish
+- [ ] S11 Analytics screen: is Hold'em Plus producing bigger hands? (Sonnet · high)
+- [ ] S12 Third showcase hand: side pots (Sonnet · high)
+- [ ] S13 Practice bots that fold, so Rabbit Runner shows up in real play (Sonnet · high)
+
+## Phase 3 · Pitch-ready
+- [ ] S14 Operator page: the game in one screen (Sonnet · high)
+- [ ] S15 Pre-pitch audit round and docs sweep (Sonnet · high)
+
+## Phase 4 · Beyond the demo
+- [ ] S16 Persistence and multiple tables in the public API (Sonnet · high)
+- [ ] S17 Decide on a mature table client (fork) or keep the vanilla client (owner, with chat)
+- [ ] S18 Position-aware, fold-equity simulation beside the equity simulator (Opus · high)

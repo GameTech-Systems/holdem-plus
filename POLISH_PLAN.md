@@ -18,8 +18,9 @@ is summarized; the long write-ups are in git history (`git show dab98db^:POLISH_
 ## Phase 0: get the pending work live, then clear the browser bar
 
 - [x] ~~Apply the 2026-11-25 update~~ (applied by the unpack workflow, commit `dba8e71`).
-- [ ] Confirm the "Tests" and "Equity simulation" workflows are green on GitHub (run the latter once by hand).
-- [ ] Load the deployed URL in a real browser and click through, at minimum:
+- [x] Confirm the "Tests" and "Equity simulation" workflows are green on GitHub (both green on `main`, 2026-11-26).
+- [ ] Load the deployed URL in a real browser and click through, at minimum (automated pass done 2026-12-17, see
+  `docs/BROWSER_PASS_2026-12.md`; a person's click-through is still to do):
   - seat two tabs at a table, play a hand to completion, open "Hand history", use Rabbit Runner once and confirm it
     shows in the last-hand banner and the history log; watch the scripted demo end to end, including "Hands
     played so far";
