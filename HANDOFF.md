@@ -6,22 +6,34 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-17): automated browser pass (ledger step S1)
+## 0. Latest session (2026-12-17): ledger steps S1, S3, S4, S9 to S14
 
-**Ran.** Playwright at 390, 820 and 1440 px through every POLISH_PLAN Phase 0 item: report in
-`docs/BROWSER_PASS_2026-12.md`, screenshots in `docs/browser-pass-2026-12/`, re-runnable script
-`tools/browser_pass.js`. The container could not reach the Render host, so the scripted pass ran on `main` served
-locally; the live URL was opened separately in a cloud browser and matches. Changes now arrive by branch and pull
-request; the zip workflow stays as the fallback.
+All on branch `claude/project-thread-nguerz`, one commit per step, in pull request #3. 269 tests pass;
+`run_checks.sh sim` passed after S9.
 
-**Fixed.** Seats overlapping on phones at 4 and 6 seats (felt becomes a board-on-top, two-column panel below
-640 px); side and bottom seats hanging off the felt on wider screens; ids shown instead of typed names (`/state`
-now has `display_names`, names capped at 24 characters and escaped in the banner); the hint stuck on "Showing how
-that hand played out…" when an all-in ended the game (now names the winner and offers a new table); the stale "to
-act" highlight and bet during a reveal. 246 tests pass.
+- **S1 browser pass.** Playwright at 390, 820 and 1440 px through every POLISH_PLAN Phase 0 item: report in
+  `docs/BROWSER_PASS_2026-12.md`, screenshots in `docs/browser-pass-2026-12/`, script `tools/browser_pass.js`
+  (run it against a local server started with `HOLDEM_PLUS_RATE_LIMITS=off`). Fixed seat overlap on phones,
+  seats off the felt, ids shown instead of names, the stuck end-of-game hint, and a stale highlight during reveals.
+  The container cannot reach the Render host; the live URL was checked in a cloud browser.
+- **S3 hand history.** Pots row (main and side pot winners), pages of 50 with "Show more", hands-retained count,
+  visible error with Try again. Side-pot test through the API.
+- **S4 public demo limits.** `demo_limits.py`: per-IP rate limits (429 + Retry-After), caps on tables, seats,
+  stacks and guests, idle cleanup, `/health` reports uptime and open tables. Tests run with the limiter off
+  (`conftest.py`). Cold starts remain until hosting is decided.
+- **S9** plus card calculator in the guide (`static/plus-card.js`, checked against `sim/plus_card_calc.py`).
+- **S10** "plus card" everywhere, a glossary and a worked example in the guide.
+- **S11** Table stats page `static/analytics.html` (linked from the table), with Hold'em and Hold'em Plus baselines.
+- **S12** third showcase hand "Side Pots". It exposed an engine bug, now fixed: when the first seat in the betting
+  order was already all in, the first bettor was asked to act twice (`BettingRound.apply_action`).
+- **S13** not built, by the owner's decision to keep the scripted demo as the only showcase.
+- **S14** `static/operator.html`, the game on one page for poker rooms: rules, dealing procedure, Rabbit Runner,
+  category frequencies from `sim/operator_numbers.py` (1,000,000 hands per game, `--check` compares), links.
+  Public-safe content only.
+- **Also** the all-in reveal now shows each stack as it stood before the pot was paid (`stacks_before_payout`
+  on `last_hand`), instead of the last caller's stack from before the call.
 
-**Not verified.** A person on a real phone and laptop (the next step, S2, uses the report as its checklist). Open
-from the report: the cold start (about 26 s), and the dark demo next to the light guide.
+**Not verified.** A person on a real phone and laptop (ledger S2). The dark demo next to the light guide is open.
 
 ---
 
@@ -57,12 +69,15 @@ For older sessions see git history.
 
 ## 1. Do these next, in order
 
-1. Merge the S1 pull request; Render deploys `main`. Then the owner's click-through on a real phone and laptop
+1. Merge pull request #3; Render deploys `main`. Then the owner's click-through on a real phone and laptop
    (ledger S2), using `docs/BROWSER_PASS_2026-12.md` as the checklist.
-2. S3: fix anything S2 finds, then hand-history pagination, a visible fetch-failure state, and a rigged 3+ player
-   side-pot test (POLISH_PLAN Phase 1).
-3. S4: rate limits, table caps, idle cleanup and a "waking up" state for the public demo.
-4. Open decisions: the `TRADEMARKS.md` entity-name mismatch, and posting `welcome_message.md` to GitHub
+2. Decide hosting (paid always-on, free with a waking-up screen, or Fly.io); cold starts and lost tables on
+   restart stay until then, and persistence (S16) only if partners ask for longer trials.
+3. The outside-model audit round (S5, then S15 before any pitch) needs the owner to run or provide access to the
+   outside reviewers.
+4. S18, the position-aware fold-equity simulation, best started after the table-size work in pull request #2
+   merges, since both feed the Strategy Guide's opening ranges.
+5. Open decisions: the `TRADEMARKS.md` entity-name mismatch, and posting `welcome_message.md` to GitHub
    Discussions.
 
 ---

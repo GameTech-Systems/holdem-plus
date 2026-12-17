@@ -1016,9 +1016,16 @@ async function runRevealSequence(lastHand, steps, hasShowdown) {
   // The felt still shows the last live moment before the final action,
   // so the last player to act keeps the "to act" highlight and their
   // pre-call bet. Clear both: the hand is over and the bets are in the pot.
+  // The stack line is stale the same way (the last caller's chips are
+  // still shown in front of them), so show each stack as it stood once the
+  // betting was over, before the pots are paid.
+  const stacksBefore = lastHand.stacks_before_payout || {};
   document.querySelectorAll("#seats .seat").forEach((seat) => {
     seat.classList.remove("active");
     seat.querySelectorAll(".bet").forEach((b) => b.remove());
+    const before = stacksBefore[seat.dataset.playerId];
+    const stackEl = seat.querySelector(".stack");
+    if (stackEl && before !== undefined) stackEl.textContent = `Stack: ${before}`;
   });
 
   let shownCommunityCount = liveCommunityCount;

@@ -1554,3 +1554,44 @@ def test_operator_page_stays_public_safe():
     text = client.get("/app/operator.html").text.lower()
     for word in ("dealer assist", "pricing", "partner", "contact us", "license fee"):
         assert word not in text
+
+
+def test_last_hand_reports_stacks_before_the_pot_is_paid():
+    # Both all in for 10: once the betting is over both stacks are 0, whatever the result.
+    table_id = make_table(max_seats=2, starting_stack=10)
+    p0, p1 = make_guest(), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    client.post(f"/tables/{table_id}/start")
+    actor = client.get(f"/tables/{table_id}/state").json()["hand"]["current_actor"]
+    other = p1 if actor == p0 else p0
+    client.post(f"/tables/{table_id}/actions", json={"player_id": actor, "action_type": "ALL_IN"})
+    last = client.post(
+        f"/tables/{table_id}/actions", json={"player_id": other, "action_type": "ALL_IN"}
+    ).json()["last_hand"]
+    assert last["stacks_before_payout"] == {p0: 0, p1: 0}
+    assert sum(last["payouts"].values()) == 20
+
+
+def test_stacks_before_payout_after_a_preflop_fold():
+    table_id = make_table(max_seats=2, starting_stack=1000)
+    p0, p1 = make_guest(), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    client.post(f"/tables/{table_id}/start")
+    hand = client.get(f"/tables/{table_id}/state").json()["hand"]
+    folder = hand["current_actor"]
+    folder_bet = next(p["bet_this_street"] for p in hand["players"] if p["player_id"] == folder)
+    last = client.post(
+        f"/tables/{table_id}/actions", json={"player_id": folder, "action_type": "FOLD"}
+    ).json()["last_hand"]
+    assert last["stacks_before_payout"][folder] == 1000 - folder_bet
+
+
+def test_rate_limits_can_be_switched_off_for_local_runs(monkeypatch):
+    from demo_limits import RateLimiter
+
+    monkeypatch.setenv("HOLDEM_PLUS_RATE_LIMITS", "off")
+    assert RateLimiter().enabled is False
+    monkeypatch.delenv("HOLDEM_PLUS_RATE_LIMITS")
+    assert RateLimiter().enabled is True

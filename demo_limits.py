@@ -16,6 +16,7 @@ which matches the rest of the demo: one Render instance, no database.
 
 from __future__ import annotations
 
+import os
 import time
 from typing import Callable, Dict, Optional, Tuple
 
@@ -74,7 +75,9 @@ class RateLimiter:
     def __init__(self, limits: Dict[str, Tuple[int, int]] = None, clock: Callable[[], float] = time.monotonic):
         self.limits = dict(limits or RATE_LIMITS)
         self.clock = clock
-        self.enabled = True
+        # HOLDEM_PLUS_RATE_LIMITS=off turns limits off for local test runs (tools/browser_pass.js
+        # creates more guests a minute than a real visitor would). Never set it on the public host.
+        self.enabled = os.environ.get("HOLDEM_PLUS_RATE_LIMITS", "on").lower() != "off"
         self._windows: Dict[Tuple[str, str], Tuple[float, int]] = {}
 
     def check(self, client: str, bucket: str) -> Optional[int]:

@@ -28,7 +28,7 @@ analytics.py                hands/hour, pot vs blinds, showdown frequency, hand-
 demo_showcase.py            three scripted, deterministic showcase hands (GET /demo/script)
 api.py                      REST + WebSocket layer
 example_usage.py            runnable orchestrator example
-test_*.py                   266 tests (pytest)
+test_*.py                   269 tests (pytest)
 static/index.html           the demo table client (vanilla JS), served at /app/; links to the Strategy Guide
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
 static/operator.html        the game on one page for poker rooms (rules, dealing, Rabbit Runner, math, links)
@@ -44,7 +44,7 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 266 passed
+bash sim/run_checks.sh py        # pytest: 269 passed
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, about 2 minutes
 python3 example_usage.py         # orchestrator demo, no network
 uvicorn api:app --reload         # server on http://127.0.0.1:8000 (Swagger UI at /docs)

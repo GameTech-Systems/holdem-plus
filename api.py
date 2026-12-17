@@ -540,6 +540,14 @@ def _serialize_hand_result(
         "folded_players": list(result.folded_players),
         "rabbit_hunt_eligible": rabbit_hunt_eligible,
         "runout": _serialize_runout(result.runout),
+        # Each stack once the betting is over and before any pot is paid
+        # (uncalled bets already returned). The client shows these during
+        # the all-in reveal so nobody's stack looks as if they never called.
+        "stacks_before_payout": {
+            pid: stack - result.payouts.get(pid, 0)
+            + (hand.rabbit_hunts.get(pid, 0) if hand is not None else 0)
+            for pid, stack in result.final_stacks.items()
+        },
     }
 
 

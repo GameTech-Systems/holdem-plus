@@ -4,6 +4,8 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
+// Run against a local server started with HOLDEM_PLUS_RATE_LIMITS=off (this pass creates many guests a minute):
+//   HOLDEM_PLUS_RATE_LIMITS=off uvicorn api:app --port 8000 && node tools/browser_pass.js
 const BASE = process.argv[2] || 'http://localhost:8000';
 const OUT = process.argv[3] || '/tmp/s1-out';
 fs.mkdirSync(OUT, { recursive: true });
@@ -111,7 +113,7 @@ async function main() {
     const f = await shot(p, `01-landing-${vp}`, { fullPage: true });
     const ov = await overflowX(p);
     const nav = await p.locator('header .topnav').boundingBox();
-    const linkBox = await p.locator('header .topnav a').boundingBox();
+    const linkBox = await p.locator('header .topnav a[href="strategy.html"]').boundingBox();
     note(`landing-${vp}`, ov > 0 ? 'BROKEN' : 'OK', `horizontal overflow ${ov}px; cross-link nav height ${Math.round(nav.height)}px, link ${Math.round(linkBox.width)}x${Math.round(linkBox.height)}`, f);
     await p.context().close();
   }
@@ -270,7 +272,8 @@ async function main() {
       const board = await a.$$eval('#community-cards .card', (c) => c.length);
       const holes = await a.$$eval('#seats .seat .cards', (cs) => cs.map((c) => c.querySelectorAll('.card:not(.back)').length));
       const desc = await a.$$eval('#seats .showdown-desc', (d) => d.map((x) => x.textContent));
-      stamps.push(`${((Date.now() - t0) / 1000).toFixed(1)}s board=${board} faceup=${holes.join('/')}${desc.length ? ' desc=' + JSON.stringify(desc) : ''}`);
+      const stacks = await a.$$eval('#seats .seat .stack', (d) => d.map((x) => x.textContent.replace('Stack: ', '')));
+      stamps.push(`${((Date.now() - t0) / 1000).toFixed(1)}s board=${board} faceup=${holes.join('/')} stacks=${stacks.join('/')}${desc.length ? ' desc=' + JSON.stringify(desc) : ''}`);
       if ([0, 2, 4, 6].includes(i)) frames.push(await shot(a, `13-allin-reveal-${vp}-${i}`));
     }
     const sawBeat = stamps.some((s) => /desc=/.test(s));
