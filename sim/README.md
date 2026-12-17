@@ -16,6 +16,8 @@ python sim/cross_check.py ./equity
 python sim/third_card_odds.py               # exact third-card odds quoted on the page
 ./equity > results.json                     # about a minute
 python sim/check_published.py results.json  # does static/strategy.html still match?
+python sim/table_sizes.py check sim/results/table_sizes.json --results results.json
+bash sim/run_checks.sh sizes                # regenerate 2 to 10 players, compare with the committed file
 ```
 With the default seed and trial counts, `results.json` should match the numbers on the page exactly (same RNG sequence; floating-point summing is deterministic on x86-64), and `check_published.py` verifies that. Use `--hu-trials`, `--six-trials` and `--seed` to rerun with other settings. Arguments are validated: the seed must be a nonzero integer (xorshift never leaves state 0, so a zero seed used to make every deal identical and still print plausible-looking JSON), trial counts must be integers of at least 2, and anything unrecognized is an error. The seed and trial counts used are recorded in `results.json` under `meta`.
 
@@ -25,6 +27,22 @@ With the default seed and trial counts, `results.json` should match the numbers 
 - **Opponents** hold random hands and never fold. This measures raw hand strength, not profit against real opponents, who fold weak hands.
 - **Heads-up** is 1 opponent (300,000 deals per starting hand); **6-handed** is 5 opponents (150,000 deals). Each estimate has a standard error (SE) that is reported per hand in `results.json`: at most 0.09 points heads-up and 0.13 six-handed (the worst case is a pot share near 50%; most hands are lower). A 95% margin is about twice the SE. Do not read "±0.1" as a universal accuracy figure.
 - **Starting hands** use one fixed suit assignment per class (169 classes). Suits are symmetric, so this loses nothing.
+
+### Any table size, 2 to 10 players
+
+`./equity --players P [--trials N] [--seed S]` runs one table size: P players, so P−1 random opponents, every starting hand (Hold'em and Plus on the same deals, with SEs and the paired difference), the three third-card buckets, and the 14 three-card shapes. Trials default to 300,000 deals per hand for 2 players and 150,000 for every other size. The deal uses 3×(P−1)+6 of the 50 unseen cards (33 at 10 players), so every size fits in one deck.
+
+`python sim/table_sizes.py run ./equity` runs all nine sizes in parallel (about 5 CPU-minutes, 2 minutes on 4 cores) and writes [`results/table_sizes.json`](results/table_sizes.json). That file is committed, so pages and later work read it instead of rerunning; the Equity simulation workflow regenerates it on every simulator change and fails if the committed copy differs.
+
+Every size starts from the same seed. With the default seed and trials, the 2-player table is exactly the heads-up part of the default run (same random stream), and `table_sizes.py check` requires that. The 6-player table is an independent run, so it agrees with the published six-handed numbers only within sampling error.
+
+`table_sizes.py check` validates the committed file without rerunning it:
+- **Conservation.** Every two-card starting hand is equally likely and the pot is always shared out in full, so the combo-weighted average equity over the chart (pairs 6 combos, suited 4, offsuit 12) must equal 100/P, for Hold'em and for Plus, at every size. A dealing bug, a duplicated card or wrong tie-splitting between several players breaks it. All 18 averages land within 3.4 standard errors; the two largest (5 and 8 players) are sampling fluctuation, since three other seeds at 5 players land within 2.
+- **Published values.** Texas Hold'em AA and KK against 1 to 9 random hands must match [published tables](https://poker.stephan-brumme.com/AA.html) within 0.5 points (this covers the 3- and 9-player references). They all match within 0.2.
+- **Monotonic.** Adding an opponent can only lower your share of a given deal, so every hand's equity must fall as the table grows (2,704 steps checked).
+- **Third-card buckets.** The third card pairs a hole card with probability 2/50 (pairs) or 6/50, suits a suited hand with 11/50, and misses otherwise. Those weights applied to the bucket equities must give back the overall Plus equity.
+
+The evaluator layers below (self-test, exhaustive ordering, edge cases, cross-check) are independent of table size: the same `ev()` scores every player, and `share()` splits the pot among any number of tied players, which conservation checks at every size.
 
 ### Texas Hold'em vs Hold'em Plus on the same deals
 
@@ -54,6 +72,7 @@ There are three separate layers, because a correct evaluator says nothing about 
 **2. The simulator program**
 - Invalid arguments (zero or non-numeric seed or trials, unknown options) exit with an error. CI asserts this.
 - Cards are drawn with a partial Fisher-Yates shuffle of a deck that starts with 50 (or 49) distinct cards, so a duplicate card cannot occur by construction. The shuffle index uses `rnd() % n`; with a 64-bit generator and n at most 50 the modulo bias is about 1e-18, far below sampling error, so rejection sampling was deliberately not added (it would change nothing visible).
+- The heads-up third-card buckets (`hu.pr`, `hu.su`, `hu.mi`) used to be overwritten by the 6-handed pass, so the Strategy Guide's three "Plus: third card ..." views showed 6-handed numbers under a heads-up label (AA "pairs you" read 72.0%, below AA's 75.1% overall). Fixed in December 2026; nothing else in the default output changed. The bucket identity in `table_sizes.py check` now catches this.
 - The two shape equities in each `sh` entry are now computed in an explicit order. They used to be two calls inside one `printf`, whose argument evaluation order C does not define, so the published numbers depended on the compiler. The order that gcc used is kept, so published numbers did not change.
 
 **3. The published numbers**
@@ -70,3 +89,5 @@ There are three separate layers, because a correct evaluator says nothing about 
 ## Output format (`results.json`)
 
 `hu.h`, `hu.p`: heads-up equity, Hold'em and Plus. `six.h`, `six.p`: 6-handed. `hu.pr`, `hu.su`, `hu.mi`: Plus heads-up by third-card bucket (`null` where impossible). Each array has 169 values in chart order: row = first rank, column = second rank (A to 2), pairs on the diagonal, suited above it, offsuit below. `sh`: `[name, cards, heads-up, 6-handed, heads-up SE, 6-handed SE]` for each three-card shape. `se.hu` and `se.six` each hold `h`, `p` and `d` (Plus minus Hold'em, paired): the standard error in percentage points of the matching equity, in the same chart order. The three-card-bucket arrays (`pr`, `su`, `mi`) have no SE. `meta`: the seed (as a string, since it exceeds 2^53) and trial counts used.
+
+`--players P` prints one table: `players`, then `h`, `p`, `pr`, `su`, `mi` as above, `sh` as `[name, cards, equity, SE]`, `se` with `h`, `p`, `d`, and `meta` with the seed, players and trials. `results/table_sizes.json` holds `meta` (seed and trials per size) and `sizes`, keyed `"2"` to `"10"`, each one such table without its own `meta`.
