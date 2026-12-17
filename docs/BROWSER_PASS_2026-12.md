@@ -53,7 +53,7 @@ rule asks for. That is the next step (the owner's click-through), using this rep
 - **Cold start**: about 26 seconds on Render's branded loading page after idle. Not fixed here; it belongs with the
   demo-protection and hosting work.
 - **Style mismatch**: the demo is dark and the guide is light (it follows the system theme). Not a bug; worth a
-  decision before pitching.
+  decision before the demo is shared widely.
 
 ## Changes in this pass
 
