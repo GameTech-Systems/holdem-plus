@@ -18,7 +18,7 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 
 ## Phase 2 · Demo polish
 - [x] S11 Analytics screen: is Hold'em Plus producing bigger hands? (Sonnet · high)
-- [ ] S12 Third showcase hand: side pots (Sonnet · high)
+- [x] S12 Third showcase hand: side pots (Sonnet · high)
 - [ ] S13 Practice bots that fold, so Rabbit Runner shows up in real play (Sonnet · high)
 
 ## Phase 3 · Pitch-ready

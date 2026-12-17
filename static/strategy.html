@@ -231,7 +231,7 @@ select:disabled{opacity:.45}
 </table></div>
 </section>
 
-<p class="cta">Ready to try it? <a href="index.html">Sit down at a play-money table</a>, or watch the two scripted showcase hands (the plus card, and Rabbit Runner) from the “Watch the demo” button on that page.</p>
+<p class="cta">Ready to try it? <a href="index.html">Sit down at a play-money table</a>, or watch the three scripted showcase hands (the plus card, Rabbit Runner, and side pots) from the “Watch the demo” button on that page.</p>
 
 <footer>Every number here is reproducible: <a href="https://github.com/GameTech-Systems/holdem-plus/tree/main/sim" style="color:var(--accent)">simulation code, workflow and replication notes on GitHub</a>. Equities are Monte Carlo results against random opponents who never fold, with ties split: 300,000 deals per starting hand heads-up and 150,000 against five hands. The standard error of any one estimate is at most 0.09 points heads-up and 0.13 six-handed (hover a cell for its own), and a 95% margin is about twice that. Hold’em and Plus are scored on the same deals, which cuts the noise in their difference by roughly 30% but does not remove it; hover a cell for the difference and its standard error. Equity against random hands is raw strength, not expected profit against real opponents who fold, so use it to rank hands, not to size bets. All-in EV per chip staked is players × equity − 1, which assumes equal stacks all in, no rake and nobody folding. Tiers and ranges are rule-of-thumb guidance informed by these numbers, not solver output. The odds on the three-card tab are exact, from a full enumeration of flops and plus cards (<code>sim/third_card_odds.py</code>).</footer>
 </div>

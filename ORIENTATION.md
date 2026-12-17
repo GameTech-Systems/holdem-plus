@@ -25,7 +25,7 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 | `analytics.py`, `demo_showcase.py` | Instrumentation; two scripted showcase hands. |
 | `api.py` | REST + WebSocket layer. In-memory, single process. |
 | `demo_limits.py` | Per-IP rate limits, table and seat caps, idle cleanup for the public demo (used by `api.py`). |
-| `test_*.py` | 258 tests (`pytest -q`). |
+| `test_*.py` | 264 tests (`pytest -q`). |
 | `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide (data embedded as `const D=...`). |
 | `sim/` | C simulator, evaluator validation scripts, `run_checks.sh`, `README.md` (replication notes). |
 | `.github/workflows/` | `equity-sim.yml` (simulation), `tests.yml` (pytest), `unpack-zip.yml` (zip updates). |
@@ -37,7 +37,7 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 
 1. `git clone https://github.com/GameTech-Systems/holdem-plus.git` (network access has varied between sessions;
    try it before assuming either way). If it works, the clone is the source of truth, not any pasted copy.
-2. `bash sim/run_checks.sh py` should end `258 passed`. `bash sim/run_checks.sh sim` (about 2 minutes) runs every
+2. `bash sim/run_checks.sh py` should end `264 passed`. `bash sim/run_checks.sh sim` (about 2 minutes) runs every
    simulator and evaluator check and confirms `static/strategy.html` still matches a fresh simulation exactly.
 3. Read `HANDOFF.md` section 0 and 1.
 

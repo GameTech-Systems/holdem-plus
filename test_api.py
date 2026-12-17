@@ -883,11 +883,11 @@ def test_fold_at_every_street_ends_hand_cleanly_and_conserves_chips(n_clears):
 # (test_demo_showcase.py) covers the scripted poker logic itself.
 # ---------------------------------------------------------------------------
 
-def test_demo_script_endpoint_returns_both_showcase_hands_in_order():
+def test_demo_script_endpoint_returns_all_showcase_hands_in_order():
     resp = client.get("/demo/script")
     assert resp.status_code == 200
     hands = resp.json()["hands"]
-    assert [h["title"] for h in hands] == ["The Plus Card", "Rabbit Runner"]
+    assert [h["title"] for h in hands] == ["The Plus Card", "Rabbit Runner", "Side Pots"]
 
 
 def test_demo_script_endpoint_stands_entirely_on_its_own():

@@ -76,10 +76,10 @@ working in a browser.
 
 ## Phase 2: third showcase hand (side pots)
 
-- [ ] A third `DemoHand` in `demo_showcase.py`: 3 to 4 seats, one short stack all-in, a genuine main pot and side
+- [x] (2026-12-17, S12: "Side Pots", Lee/Pat/Vic) A third `DemoHand` in `demo_showcase.py`: 3 to 4 seats, one short stack all-in, a genuine main pot and side
   pot with different winners, narration clear enough for someone who has never seen a side pot.
-- [ ] `test_demo_showcase.py` coverage at the rigor of the existing two hands; teaser copy and README say "three".
-- [ ] Check the `.demo-seat` layout is not cramped at 4 seats.
+- [x] `test_demo_showcase.py` coverage at the rigor of the existing two hands; teaser copy and README say "three".
+- [x] Check the `.demo-seat` layout is not cramped (the hand uses 3 seats; checked at 390px and 1280px).
 
 ## Phase 2.5: Strategy Guide follow-ups (new)
 

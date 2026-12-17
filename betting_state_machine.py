@@ -242,6 +242,12 @@ class BettingRound:
             # calculator would consume as input.
 
         player.has_acted_this_street = True
+        # Move on from the seat that actually acted. actor_index can point
+        # at an all-in or folded seat that current_actor_id skipped over;
+        # stepping from there instead would hand the turn straight back to
+        # the same player (seen with a short stack all in ahead of two
+        # live players: the first bettor was asked to act again).
+        self.actor_index = self.action_order.index(action.player_id)
         self._advance_actor()
 
     def _commit(self, player: PlayerState, amount: int) -> None:

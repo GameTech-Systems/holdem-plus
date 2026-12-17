@@ -23,10 +23,10 @@ tournament_structure.py     blind schedule/clock, payouts
 tournament_balancing.py     multi-table seating, elimination, table breaks
 orchestrator.py             Hand + Tournament, Rabbit Runner, per-hand runout log
 analytics.py                hands/hour, pot vs blinds, showdown frequency, hand-strength distribution
-demo_showcase.py            two scripted, deterministic showcase hands (GET /demo/script)
+demo_showcase.py            three scripted, deterministic showcase hands (GET /demo/script)
 api.py                      REST + WebSocket layer
 example_usage.py            runnable orchestrator example
-test_*.py                   258 tests (pytest)
+test_*.py                   264 tests (pytest)
 static/index.html           the demo table client (vanilla JS), served at /app/; links to the Strategy Guide
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
 sim/                        C equity simulator, evaluator validation, run_checks.sh, replication notes
@@ -41,7 +41,7 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 258 passed
+bash sim/run_checks.sh py        # pytest: 264 passed
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, about 2 minutes
 python3 example_usage.py         # orchestrator demo, no network
 uvicorn api:app --reload         # server on http://127.0.0.1:8000 (Swagger UI at /docs)
@@ -74,9 +74,10 @@ Or connect a WebSocket to `ws://localhost:8000/ws/tables/<table_id>?player_id=<i
 
 ## Features worth knowing about
 
-**Watch the demo.** `GET /demo/script` returns two scripted, deterministic hands played through the real engine
-with a rigged deck: "The Plus Card" (the plus card, a 3rd hole card, completes a straight not reachable with two) and "Rabbit
-Runner" (a turn fold, then a paid peek at the river). The landing page animates them and keeps a collapsible
+**Watch the demo.** `GET /demo/script` returns three scripted, deterministic hands played through the real engine
+with a rigged deck: "The Plus Card" (the plus card, a 3rd hole card, completes a straight not reachable with two), "Rabbit
+Runner" (a turn fold, then a paid peek at the river) and "Side Pots" (a short stack all in; main and side pot won by
+different players). The landing page animates them and keeps a collapsible
 "Hands played so far" log. They are scripted because Rabbit Runner only appears after a turn or river fold, which
 the reference bot essentially never does.
 
