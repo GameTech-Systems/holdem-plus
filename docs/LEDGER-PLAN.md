@@ -6,7 +6,7 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [~] S5 Outside AI audits and LLM reviews (ongoing) (Sonnet · high)
 - [x] S1 Automated browser pass of the live demo and Strategy Guide (Sonnet · medium)
 - [ ] S2 Your click-through on a real phone and laptop (owner)
-- [ ] S3 Fix what the browser passes found, and finish hand history (Sonnet · high)
+- [x] S3 Fix what the browser passes found, and finish hand history (Sonnet · high)
 - [ ] S4 Protect the public demo: limits, cleanup and a warm start (Sonnet · high)
 
 ## Phase 1 · Strategy Guide for every table size

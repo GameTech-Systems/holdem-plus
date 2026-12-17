@@ -488,6 +488,30 @@ def _serialize_hand_result(
     }
 
 
+def _serialize_pots(result: HandResult) -> List[dict]:
+    """
+    Each pot with its size, who could win it and who did. Winners are
+    worked out the same way side_pots.award_pots does (best hand among the
+    eligible players, ties split), from the hands revealed at showdown. A
+    pot with a single eligible player (everyone else folded) goes to them.
+    """
+    ranks = {
+        pid: evaluate_best_of(list(cards) + list(result.community_cards))
+        for pid, cards in result.revealed_hands.items()
+    }
+    out = []
+    for pot in result.pots:
+        eligible = list(pot.eligible_player_ids)
+        ranked = [pid for pid in eligible if pid in ranks]
+        if ranked:
+            best = max(ranks[pid] for pid in ranked)
+            winners = [pid for pid in ranked if ranks[pid] == best]
+        else:
+            winners = eligible[:1]
+        out.append({"amount": pot.amount, "eligible": eligible, "winners": winners})
+    return out
+
+
 def _serialize_hand_history_entry(entry: HandHistoryEntry) -> dict:
     """
     Same card-stringification convention as _serialize_hand_result above,
@@ -519,6 +543,7 @@ def _serialize_hand_history_entry(entry: HandHistoryEntry) -> dict:
         "folded_players": list(result.folded_players),
         "rabbit_hunt": entry.rabbit_hunt,
         "runout": _serialize_runout(result.runout),
+        "pots": _serialize_pots(result),
     }
 
 
@@ -712,6 +737,9 @@ def get_hand_history(table_id: str, limit: int = 50) -> dict:
     return {
         "hands": [_serialize_hand_history_entry(e) for e in reversed(recent)],
         "total_hands_played": session.hands_completed,
+        # How many entries are kept (at most MAX_HAND_HISTORY), so a client
+        # knows whether asking for a bigger `limit` can return anything more.
+        "hands_retained": len(session.hand_history),
     }
 
 

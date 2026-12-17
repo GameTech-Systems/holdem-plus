@@ -1230,11 +1230,27 @@ function isHandHistoryOpen() {
   return !!(panel && panel.open);
 }
 
+const HISTORY_PAGE = 50;
+let historyLimit = HISTORY_PAGE;
+
 async function refreshHandHistory() {
   try {
-    const data = await api(`/tables/${tableId}/hands`);
+    const data = await api(`/tables/${tableId}/hands?limit=${historyLimit}`);
     renderHandHistory(data);
-  } catch (e) { /* table may not be ready yet -- leave the panel as-is */ }
+  } catch (e) {
+    // Say so instead of leaving the empty placeholder up forever.
+    const list = document.getElementById("hand-history-list");
+    list.innerHTML = "";
+    const msg = document.createElement("p");
+    msg.className = "history-empty";
+    msg.textContent = `Couldn't load hand history (${e.message || "network error"}). `;
+    const retry = document.createElement("button");
+    retry.className = "secondary";
+    retry.textContent = "Try again";
+    retry.onclick = () => refreshHandHistory();
+    msg.appendChild(retry);
+    list.appendChild(msg);
+  }
 }
 
 function historyRow(label, valueEl) {
@@ -1326,10 +1342,32 @@ function renderHandHistory(data) {
         + `to see ${h.rabbit_hunt.river.join(", ")}`;
       detail.appendChild(historyRow("Rabbit hunt", rhSpan));
     }
+    if (h.pots && h.pots.length > 1) {
+      const potSpan = document.createElement("span");
+      potSpan.textContent = h.pots.map((pot, i) =>
+        `${i === 0 ? "Main" : "Side"} pot ${pot.amount}: ${pot.winners.map(shortId).join(" and ")}`
+      ).join(" · ");
+      detail.appendChild(historyRow("Pots", potSpan));
+    }
 
     entry.appendChild(detail);
     list.appendChild(entry);
   });
+
+  const retained = data.hands_retained ?? data.hands.length;
+  const footer = document.createElement("p");
+  footer.className = "history-empty";
+  footer.textContent = `Showing the latest ${data.hands.length} of ${data.total_hands_played} hands played`
+    + (retained < data.total_hands_played ? ` (the table keeps the last ${retained}).` : ".");
+  if (data.hands.length < retained) {
+    const more = document.createElement("button");
+    more.className = "secondary";
+    more.style.marginLeft = "0.6rem";
+    more.textContent = `Show ${Math.min(HISTORY_PAGE, retained - data.hands.length)} more`;
+    more.onclick = () => { historyLimit += HISTORY_PAGE; refreshHandHistory(); };
+    footer.appendChild(more);
+  }
+  list.appendChild(footer);
 }
 
 document.getElementById("hand-history-panel").addEventListener("toggle", (e) => {

@@ -954,7 +954,7 @@ def test_hand_history_empty_before_any_hand_completes():
     join(table_id, p1)
     client.post(f"/tables/{table_id}/start")
 
-    assert client.get(f"/tables/{table_id}/hands").json() == {"hands": [], "total_hands_played": 0}
+    assert client.get(f"/tables/{table_id}/hands").json() == {"hands": [], "total_hands_played": 0, "hands_retained": 0}
 
 
 def test_hand_history_available_even_before_table_is_started():
@@ -963,7 +963,7 @@ def test_hand_history_available_even_before_table_is_started():
     table_id = make_table()
     resp = client.get(f"/tables/{table_id}/hands")
     assert resp.status_code == 200
-    assert resp.json() == {"hands": [], "total_hands_played": 0}
+    assert resp.json() == {"hands": [], "total_hands_played": 0, "hands_retained": 0}
 
 
 def test_hand_history_unknown_table_returns_404():
@@ -1360,3 +1360,85 @@ def test_guest_display_name_is_trimmed_and_capped():
     assert len(name) <= 24
     blank = client.post("/guest", json={"display_name": "   "}).json()["display_name"]
     assert blank.startswith("Guest-")
+
+
+def _three_way_all_in_side_pot_table(monkeypatch, seed: int):
+    """
+    3 seats through the real API: one short stack (10) and two 40s, all
+    in preflop. The short stack can only win the main pot (30); the side
+    pot (60) is between the two big stacks. `seed` fixes the shuffle.
+    """
+    import random as _random
+    import api as api_module
+
+    real_create = api_module.Tournament.create.__func__
+
+    def create(cls, *args, **kwargs):
+        kwargs["rng"] = _random.Random(seed)
+        t = real_create(cls, *args, **kwargs)
+        short = kwargs.get("player_ids", args[0] if args else None)[0]
+        t.stacks[short] = 10
+        return t
+
+    monkeypatch.setattr(api_module.Tournament, "create", classmethod(create))
+    table_id = make_table(max_seats=3, starting_stack=40)
+    players = [make_guest(n) for n in ("Short", "Big1", "Big2")]
+    for p in players:
+        join(table_id, p)
+    assert client.post(f"/tables/{table_id}/start").status_code == 200
+    for _ in range(6):
+        state = client.get(f"/tables/{table_id}/state").json()
+        if state["hands_completed"] >= 1:
+            break
+        actor = state["hand"]["current_actor"]
+        resp = client.post(f"/tables/{table_id}/actions",
+                           json={"player_id": actor, "action_type": "ALL_IN", "amount": 0})
+        assert resp.status_code == 200, resp.text
+    history = client.get(f"/tables/{table_id}/hands").json()
+    return players, history["hands"][0]
+
+
+def test_side_pot_with_different_winners_through_api_and_history(monkeypatch):
+    """
+    POLISH_PLAN Phase 1: a forced short-stack all-in producing a main and
+    a side pot won by different players, checked end to end through the
+    API and the hand-history entry (not just side_pots.py in isolation).
+    Seeds are searched deterministically for a deal where the short
+    stack wins the main pot, so the test does not depend on luck.
+    """
+    for seed in range(200):
+        monkeypatch.undo()
+        players, hand = _three_way_all_in_side_pot_table(monkeypatch, seed)
+        short, big1, big2 = players
+        pots = hand["pots"]
+        if len(pots) == 2 and pots[0]["winners"] == [short]:
+            break
+    else:
+        pytest.fail("no seed in range gave the short stack the main pot")
+
+    main, side = pots
+    assert main["amount"] == 30 and sorted(main["eligible"]) == sorted(players)
+    assert side["amount"] == 60 and sorted(side["eligible"]) == sorted([big1, big2])
+    assert short not in side["winners"]
+    # Payouts agree with the per-pot winners.
+    expected = {}
+    for pot in pots:
+        share = pot["amount"] // len(pot["winners"])
+        for w in pot["winners"]:
+            expected[w] = expected.get(w, 0) + share
+    assert sum(hand["payouts"].values()) == 90
+    for pid, amt in expected.items():
+        assert abs(hand["payouts"][pid] - amt) <= 1  # odd chip on a split
+    assert set(hand["revealed_hands"]) == set(players)
+
+
+def test_hand_history_reports_how_many_hands_are_retained():
+    table_id = make_table(max_seats=2, starting_stack=1000)
+    p0, p1 = make_guest(), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    client.post(f"/tables/{table_id}/start")
+    _play_to_first_hand_completion(table_id)
+    data = client.get(f"/tables/{table_id}/hands?limit=1").json()
+    assert data["hands_retained"] == 1 and data["total_hands_played"] == 1
+    assert len(data["hands"][0]["pots"]) == 1

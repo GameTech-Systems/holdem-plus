@@ -66,10 +66,9 @@ need this sequencing written from scratch anyway, on top of a protocol integrati
 
 ## Phase 1: hand-history follow-through
 
-- [ ] Pagination in the UI ("show 50 more"; the endpoint already takes `limit`).
-- [ ] A failure state for `refreshHandHistory()` (it currently swallows errors and can sit on the empty
-  placeholder forever).
-- [ ] A rigged 3+ player side-pot test through the real API/history path (a forced short-stack all-in producing
+- [x] Pagination in the UI ("show 50 more"; `/hands` now also returns `hands_retained`). 2026-12-17.
+- [x] A failure state for `refreshHandHistory()` (message plus "Try again", 2026-12-17).
+- [x] A rigged 3+ player side-pot test (`test_side_pot_with_different_winners_through_api_and_history`; history entries now carry `pots` with winners per pot) through the real API/history path (a forced short-stack all-in producing
   more than one `Pot` with different winners per pot), in the style of `_build_rigged_heads_up_deck`.
 
 **Done when:** that test passes, the panel answers "more than 50 hands" and "the fetch failed", and it has been seen
