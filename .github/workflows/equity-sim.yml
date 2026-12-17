@@ -13,10 +13,10 @@ on:
         description: RNG seed (nonzero)
         default: "88172645463325252"
   pull_request:
-    paths: ["sim/**", "static/strategy.html", "static/strategy-data.json", ".github/workflows/equity-sim.yml"]
+    paths: ["sim/**", "static/strategy.html", "static/strategy-data.json", "static/fold-equity.json", ".github/workflows/equity-sim.yml"]
   push:
     branches: [main]
-    paths: ["sim/**", "static/strategy.html", "static/strategy-data.json", ".github/workflows/equity-sim.yml"]
+    paths: ["sim/**", "static/strategy.html", "static/strategy-data.json", "static/fold-equity.json", ".github/workflows/equity-sim.yml"]
 
 jobs:
   simulate:
@@ -102,6 +102,10 @@ jobs:
               i = idx(n)
               print(f"| {n} | " + " | ".join(f"{d[str(p)]['h'][i]} / {d[str(p)]['p'][i]}" for p in range(2, 11)) + " |")
           PY
+      - name: Push-or-fold model (Hold'em mode vs published heads-up charts; static/fold-equity.json consistent)
+        run: |
+          gcc -O2 -Wall -Wextra -fopenmp -o fold_equity sim/fold_equity.c -lm
+          python sim/fold_equity_check.py ./fold_equity static/fold-equity.json
       - uses: actions/upload-artifact@v4
         with:
           name: equity-results

@@ -84,10 +84,34 @@ There are three separate layers, because a correct evaluator says nothing about 
 
 `sim/opening_ranges.py` derives the guide's opening ranges for any table size from the equity tables, by a stated rule (see its docstring): score each hand by the average of its Plus equity, as a multiple of fair share, against one hand and against every player still to act, then open the best hands up to a share of combinations that tightens with more players behind. It is a rule of thumb, not a solver.
 
+## Fold-equity model (push or fold)
+
+`sim/fold_equity.c` sits beside the equity simulator and reuses its evaluator unchanged (it includes
+`holdem_plus_equity.c` with that file's `main` renamed). It solves the short-stack game where every player moves all
+in or folds: blinds 0.5 and 1, equal stacks (10 and 20 big blinds by default), everyone before the opener has folded,
+the opener moves in or folds, each player behind calls or folds, then the cards come out. Because every hand that is
+played is all in before the flop, position and fold equity are modelled exactly and nothing after the flop is needed.
+
+- **Method.** Fictitious play with linearly weighted averages: each round every player behind best-responds to the
+  opener's average range and the later players' average calls, and the opener best-responds to the average calls.
+  60 rounds of 4,000 deals per hand. A hand is in a final range when its weight is at least one half. Each random
+  stream is seeded from (seed, stack, table size, seat, hand, round), so thread count does not change the output.
+- **Simplifications.** A caller decides as if nobody after them will call too (the opener's result does count every
+  caller). Cards held by players who folded before the opener are not removed. Chip EV only: no ICM, no antes.
+- **Check.** `--holdem` runs the same model on plain Hold'em. Heads-up it lands within about a point of published
+  equilibrium charts (10bb: small blind 57.5% vs 58.7%, big blind calls 37.3% vs 37.6%; 20bb: 40.0% vs 40%).
+  `fold_equity_check.py` reruns that and checks `static/fold-equity.json`; `run_checks.sh sim` calls it.
+- **Regenerate.** `gcc -O2 -fopenmp -o fold_equity sim/fold_equity.c -lm && ./fold_equity > static/fold-equity.json`
+  (about 45 minutes on 4 cores). The Strategy Guide's "Short stacks" section reads that file.
+
+An earlier draft modelled a 2.5 big blind raise answered only by calls. With no re-raises allowed, calling with almost
+anything was right and the opening ranges came out near 40% from every seat, so that model was dropped: deep-stack
+opening ranges need re-raises and postflop play, which this program does not attempt.
+
 ## Limits
 
 - Equity against random hands is not EV against real opponents, who fold weak hands. Use it to rank hands, not to size bets. All-in EV per chip staked, `players × equity − 1`, assumes equal stacks, no rake and nobody folding.
-- Preflop all-in equity ignores position, stack depth, and postflop play, which is where most of the real strategy lives.
+- Preflop all-in equity ignores position, stack depth, and postflop play, which is where most of the real strategy lives. The push-or-fold model above adds position and fold equity, but only for short stacks.
 - The tiers and opening ranges on the Strategy Guide are judgment informed by these numbers, not solver output.
 
 ## Output format (`results.json`)

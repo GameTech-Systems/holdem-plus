@@ -1595,3 +1595,12 @@ def test_rate_limits_can_be_switched_off_for_local_runs(monkeypatch):
     assert RateLimiter().enabled is False
     monkeypatch.delenv("HOLDEM_PLUS_RATE_LIMITS")
     assert RateLimiter().enabled is True
+
+
+def test_strategy_guide_has_the_short_stack_section_and_its_data():
+    page = client.get("/app/strategy.html").text
+    assert 'id="pushfold"' in page and "fold-equity.json" in page
+    data = client.get("/app/fold-equity.json").json()
+    assert data["meta"]["model"] == "push-or-fold" and data["meta"]["game"] == "holdem_plus"
+    for stack in data["stacks"].values():
+        assert sorted(int(p) for p in stack) == list(range(2, 11))
