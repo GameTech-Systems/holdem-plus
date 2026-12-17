@@ -206,6 +206,27 @@ select:disabled{opacity:.45}
 <p class="note">How these are built (<code>sim/opening_ranges.py</code>): every hand is scored by the average of two all-in tests, each as a multiple of fair share. The tests are Plus equity against one random hand (the usual pot after a raise) and against every player still to act (the field you must get past). The best-scoring hands are opened up to the share in the last column. With 5, 4, 3 and 2 players behind, that share matches the 6-handed table above, and each extra player behind takes off half a point. A later seat opens everything an earlier seat opens. The rows differ from the 6-handed table in two ways. AKo drops out of the early seats, because big offsuit cards lose the most when several opponents see a plus card. Pairs below 55 never make the cut, because this all-in test cannot see their set value in deep-stacked pots. Position, stack depth, raise size and how opponents play are not modelled, so test these before you trust them.</p>
 </section>
 
+<section id="pushfold">
+<h2>Short stacks: when to move all in</h2>
+<p class="note">With 20 big blinds or less, tournament play comes down to moving all in or folding. This section solves that game for Hold’em Plus at every seat of every table size, with position and fold equity included: how often everyone behind you folds, and which hands they call with. It is the first model here where opponents fold, and it is exact within its rules (see the notes below), not a rule of thumb.</p>
+<div class="ctl" id="pf-ctl">
+<label class="calc-lbl">Stack <select id="pf-stack" aria-label="Stack in big blinds"></select></label>
+<label class="calc-lbl">Players <select id="pf-players" aria-label="Players at the table"></select></label>
+<label class="calc-lbl">Your seat <select id="pf-seat" aria-label="Your seat"></select></label>
+<label class="calc-lbl">Show <select id="pf-show" aria-label="Range to show"></select></label>
+</div>
+<p id="pf-now" aria-live="polite"></p>
+<div class="scroll"><div class="grid" id="pf-grid" role="img" aria-label="Push or fold chart"></div></div>
+<div class="legend"><span><i class="t1"></i><span id="pf-yes">All in</span></span><span><i class="t0"></i>Fold</span></div>
+<p id="pf-pfnote" class="note">Loading the short-stack data…</p>
+<ul>
+<li><b>Move in and call much wider than in Hold’em.</b> The plus card narrows the gap between hands, so a weak hand is rarely far behind. Heads-up at 10 big blinds the small blind moves in with 71% of hands in Plus against about 58% in Hold’em, and the big blind calls with 64% against about 37%. At 20 big blinds it is 59% against 40% to move in, and 38% against 22% to call.</li>
+<li><b>Position still matters most.</b> At a 10-player table with 20 big blinds, move in with 8% of hands under the gun, 26% from the cutoff, 32% on the button and 57% from the small blind. With 10 big blinds: 14%, 33%, 40% and 71%.</li>
+<li><b>Expect a call about two times in three at 10 big blinds.</b> From every seat, everyone behind folds only about a third of the time at 10 big blinds, and about 60 to 68% of the time at 20. Your hand has to hold up when called, which is why the ranges tighten so fast with players behind.</li>
+</ul>
+<p class="note">How this is worked out (<code>sim/fold_equity.c</code>, data in <code>fold-equity.json</code>): everyone has the same stack and everyone before you folded. You move all in or fold; each player behind calls all in or folds; then the cards come out with no more betting, so nothing after the flop needs modelling. Ranges are found by letting both sides keep answering each other’s average play (fictitious play, 60 rounds, 4,000 deals per hand per round) until they settle. Simplifications: a player who calls decides as if nobody after them will call too, and the cards of players who folded before you are not removed from the deck. Run in plain Hold’em mode, the same program gives the published heads-up answers to within about a point (small blind moves in with 57.5% of hands against 58.7% at 10 big blinds, and 40.0% against 40% at 20; the big blind calls with 37.3% against 37.6%). Chip values only: it does not include tournament pay jumps (ICM), which call for tighter play near the money.</p>
+</section>
+
 <section id="calc">
 <h2>Plus card calculator</h2>
 <p class="note">Pick your two hole cards and the flop. The calculator goes through every one of the 47 cards you cannot see and counts what each would do as your plus card. Exact counts, not a simulation.</p>
@@ -250,7 +271,7 @@ select:disabled{opacity:.45}
 <h3>Tournament</h3>
 <ul>
 <li>Chips lost cost more than chips won gain (ICM). Avoid marginal all-ins near the bubble and pay jumps; chip leaders should apply pressure.</li>
-<li>Depth zones: above 30 big blinds, play normally. 15–30: drop speculative hands, raise or fold. 10–15: shove or fold. Under 10: push or fold only. These cut-offs are standard Hold’em heuristics and have not been tested for Hold’em Plus.</li>
+<li>Depth zones: above 30 big blinds, play normally. 15–30: drop speculative hands, raise or fold. 10–15: shove or fold. Under 10: push or fold only (see <a href="#pushfold">Short stacks</a> for the all-in ranges at every seat). These cut-offs are standard Hold’em heuristics and have not been tested for Hold’em Plus.</li>
 <li>Blinds rise on a clock (the demo starts at 1/2 with 40 chips and 15-minute levels), so stacks shrink fast. Steal blinds early.</li>
 <li>Heads-up, the button is the small blind and acts first preflop. Play wide: any ace, any pair, suited and broadway cards.</li>
 <li>Premium edges shrink: against a random hand AA is a 75% favorite heads-up here, against 85% in Hold’em, so big all-ins are less lopsided than Hold’em habits suggest. Since tournament chips lost cost more than chips won gain, skip close all-ins you do not need.</li>
@@ -374,6 +395,66 @@ tabs.forEach(b=>b.onclick=()=>{
   tabs.forEach(x=>x.setAttribute("aria-selected",x===b));
   $("p2").hidden=b.dataset.tab!="2";$("p3").hidden=b.dataset.tab!="3";
 });
+</script>
+<script>
+(() => {
+  const R = "AKQJT98765432", names = [];
+  for (let i = 0; i < 13; i++) for (let j = 0; j < 13; j++) names.push(i == j ? R[i] + R[j] : i < j ? R[i] + R[j] + "s" : R[j] + R[i] + "o");
+  const $ = (id) => document.getElementById(id);
+  const stackSel = $("pf-stack"), plSel = $("pf-players"), seatSel = $("pf-seat"), showSel = $("pf-show");
+  if (!stackSel) return;
+  let FE = null;
+  const SEAT_NAME = { other: "a player still to act", sb: "the small blind", bb: "the big blind" };
+  function seatLabel(players, behind) {
+    if (players == 2 || behind == 1) return "Small blind";
+    if (behind == 2) return "Button";
+    if (behind == 3) return "Cutoff";
+    if (behind == players - 1) return "Under the gun";
+    return behind + " players behind";
+  }
+  function fillSeats() {
+    const P = +plSel.value, keep = seatSel.value; seatSel.innerHTML = "";
+    for (let b = P - 1; b >= 1; b--) seatSel.add(new Option(seatLabel(P, b) + (P > 3 && b > 1 ? " (" + b + " behind)" : ""), b));
+    if ([...seatSel.options].some((o) => o.value == keep)) seatSel.value = keep;
+    fillShow();
+  }
+  function current() {
+    const rows = FE.stacks[stackSel.value][plSel.value];
+    return rows.find((r) => r.behind == +seatSel.value);
+  }
+  function fillShow() {
+    const row = current(), keep = showSel.value; showSel.innerHTML = "";
+    showSel.add(new Option("Your all-in range", "open"));
+    row.defenders.forEach((d, i) => showSel.add(new Option("Calls from " + (d.seat == "other" ? "player " + (i + 1) + " after you" : SEAT_NAME[d.seat]), String(i))));
+    if ([...showSel.options].some((o) => o.value == keep)) showSel.value = keep;
+    draw();
+  }
+  function draw() {
+    const row = current(), which = showSel.value, mask = which == "open" ? row.open : row.defenders[+which].call;
+    const g = $("pf-grid"); g.innerHTML = "";
+    names.forEach((nm, k) => {
+      const c = document.createElement("div");
+      c.className = "c " + (mask[k] ? "t1" : "t0");
+      c.textContent = nm;
+      c.title = nm + ": " + (mask[k] ? (which == "open" ? "all in" : "call") : "fold") + (which == "open" ? " (moving in wins " + row.open_ev[k].toFixed(2) + " big blinds more than folding)" : "");
+      g.appendChild(c);
+    });
+    $("pf-yes").textContent = which == "open" ? "All in" : "Call";
+    const share = which == "open" ? row.open_share : row.defenders[+which].call_share;
+    $("pf-now").textContent = (which == "open"
+      ? "Move all in with " + share.toFixed(1) + "% of hands. Everyone behind folds " + row.everyone_folds.toFixed(1) + "% of the time."
+      : "This player calls your all in with " + share.toFixed(1) + "% of hands.")
+      + " " + stackSel.value + " big blinds, " + (plSel.value == 2 ? "heads-up" : plSel.value + " players") + ".";
+    $("pf-pfnote").textContent = "Calls by seat: " + row.defenders.map((d, i) => (d.seat == "other" ? "next " + (i + 1) : d.seat.toUpperCase()) + " " + d.call_share.toFixed(0) + "%").join(", ") + ".";
+  }
+  fetch("fold-equity.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((j) => {
+    FE = j;
+    Object.keys(j.stacks).forEach((s) => stackSel.add(new Option(s + " big blinds", s)));
+    for (let n = 2; n <= 10; n++) plSel.add(new Option(n == 2 ? "2 (heads-up)" : String(n), n));
+    plSel.value = "6"; fillSeats();
+    stackSel.onchange = fillShow; plSel.onchange = fillSeats; seatSel.onchange = fillShow; showSel.onchange = draw;
+  }).catch(() => { $("pf-pfnote").textContent = "The short-stack data (fold-equity.json) could not be loaded."; });
+})();
 </script>
 <script src="plus-card.js"></script>
 <script>

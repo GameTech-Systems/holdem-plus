@@ -6,7 +6,18 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-17): ledger steps S1, S3, S4, S9 to S14
+## 0. Latest session (2026-12-17, later): ledger step S18, short-stack fold-equity model
+
+`sim/fold_equity.c` solves push-or-fold (everyone moves all in or folds) for Hold'em Plus at every seat of every table
+size, at 10 and 20 big blinds, by fictitious play. It reuses the equity simulator's evaluator. In `--holdem` mode it
+reproduces published heads-up push/fold charts to within about a point, and `run_checks.sh sim` checks that
+(`sim/fold_equity_check.py`). Results are in `static/fold-equity.json` and the Strategy Guide's new "Short stacks"
+section. Headline: Plus is far looser than Hold'em short-stacked (heads-up 10bb: move in 71% vs about 58%, call 64%
+vs about 37%). A first draft (2.5bb raise, calls only, no re-raises) gave meaningless ranges and was dropped; deep-stack
+opening ranges stay provisional. Regenerating the data takes about 45 minutes on 4 cores, so the check does not rerun
+it. 270 tests pass.
+
+## 0a. Earlier session (2026-12-17): ledger steps S1, S3, S4, S9 to S14
 
 All on branch `claude/project-thread-nguerz`, one commit per step, in pull request #3. 269 tests pass;
 `run_checks.sh sim` passed after S9.
@@ -75,8 +86,8 @@ For older sessions see git history.
    restart stay until then, and persistence (S16) only if partners ask for longer trials.
 3. The outside-model audit round (S5, then S15 before any pitch) needs the owner to run or provide access to the
    outside reviewers.
-4. S18, the position-aware fold-equity simulation, best started after the table-size work in pull request #2
-   merges, since both feed the Strategy Guide's opening ranges.
+4. Deep-stack opening ranges are still provisional: they need re-raises and postflop play, which no program here
+   models yet.
 5. Open decisions: the `TRADEMARKS.md` entity-name mismatch, and posting `welcome_message.md` to GitHub
    Discussions.
 

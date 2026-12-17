@@ -4,7 +4,8 @@
 #
 #   py   the pytest suite (engine, API, orchestrator, ...)                                   ~10 seconds
 #   sim  build the C simulator, run every evaluator/simulator check, rerun the default-seed
-#        simulation and require static/strategy.html to match it exactly                      ~2 minutes
+#        simulation and require static/strategy.html to match it exactly, then check the
+#        push-or-fold model against published heads-up answers                               ~3 minutes
 #   sizes regenerate the 2-to-10-player tables (about 5 CPU-minutes, parallel) and require
 #        static/strategy-data.json to match them exactly                                    ~2 minutes on 4 cores
 #   all  py and sim (default; sizes is not included, CI runs it)
@@ -50,6 +51,10 @@ run_sim() {
   python3 sim/check_published.py "$tmp/results.json" static/strategy.html
   step "committed 2-to-10-player tables: conservation, published values, monotonic, buckets, 2-player = heads-up"
   python3 sim/table_sizes.py check static/strategy-data.json --results "$tmp/results.json"
+  step "push-or-fold model: Hold'em mode matches the published heads-up answers; static/fold-equity.json is consistent"
+  gcc -O2 -Wall -Wextra -fopenmp -o "$tmp/fold_equity" sim/fold_equity.c -lm 2>/dev/null \
+    || gcc -O2 -Wall -Wextra -o "$tmp/fold_equity" sim/fold_equity.c -lm
+  python3 sim/fold_equity_check.py "$tmp/fold_equity" static/fold-equity.json
 }
 
 run_sizes() {
