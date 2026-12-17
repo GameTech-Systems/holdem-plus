@@ -53,6 +53,10 @@ select:disabled{opacity:.45}
 .c b{font-weight:500;font-size:8.5px}
 .c.heat{color:var(--text)}.c.heat span{opacity:.7}
 .c.na{background:var(--fold);color:var(--foldt)}
+.calc-lbl{font-size:.88rem;color:var(--mut);display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}
+.calc-btn{font:inherit;font-size:.88rem;font-weight:600;padding:.4rem .8rem;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
+#calc-out td:first-child{white-space:normal}
+#calc-out td+td{white-space:nowrap}
 .bar{display:inline-block;width:7rem;height:.6rem;border-radius:3px;vertical-align:-1px;margin:0 .4rem;background:linear-gradient(90deg,rgba(205,92,70,.85),var(--fold),rgba(72,168,104,.85))}
 </style>
 </head>
@@ -145,6 +149,19 @@ select:disabled{opacity:.45}
 <tr><td>Air</td><td>No pair, no draw</td><td>Give up unless you hold a clear bluffing story.</td></tr>
 </table></div>
 </div>
+</section>
+
+<section id="calc">
+<h2>Plus card calculator</h2>
+<p class="note">Pick your two hole cards and the flop. The calculator goes through every one of the 47 cards you cannot see and counts what each would do as your plus card. Exact counts, not a simulation.</p>
+<div class="ctl" id="calc-pick">
+<label class="calc-lbl">Your cards <select id="cc0" aria-label="Hole card 1"></select> <select id="cc1" aria-label="Hole card 2"></select></label>
+<label class="calc-lbl">Flop <select id="cc2" aria-label="Flop card 1"></select> <select id="cc3" aria-label="Flop card 2"></select> <select id="cc4" aria-label="Flop card 3"></select></label>
+<button type="button" id="calc-random" class="calc-btn">Random spot</button>
+</div>
+<p id="calc-now" class="note" aria-live="polite"></p>
+<div class="scroll"><table id="calc-out"></table></div>
+<p class="note">“Improves” means a better hand category (pair to two pair, and so on); a better kicker does not count. Draws are new ones only: four to a flush, or four ranks inside any five in a row (ace high or low), where you had neither before. Checked against the Python reference in <code>sim/plus_card_calc.py</code>.</p>
 </section>
 
 <section>
@@ -259,6 +276,51 @@ tabs.forEach(b=>b.onclick=()=>{
   tabs.forEach(x=>x.setAttribute("aria-selected",x===b));
   $("p2").hidden=b.dataset.tab!="2";$("p3").hidden=b.dataset.tab!="3";
 });
+</script>
+<script src="plus-card.js"></script>
+<script>
+(() => {
+  const PC = window.PlusCard;
+  if (!PC) return;
+  const SUIT_SYM = { c: "\u2663", d: "\u2666", h: "\u2665", s: "\u2660" };
+  const deck = [];
+  for (const r of PC.RANKS.split("").reverse()) for (const s of PC.SUITS) deck.push(r + s);
+  const label = (c) => (c[0] === "T" ? "10" : c[0]) + SUIT_SYM[c[1]];
+  const sel = [0, 1, 2, 3, 4].map((i) => document.getElementById("cc" + i));
+  sel.forEach((el) => deck.forEach((c) => el.add(new Option(label(c), c))));
+  const start = ["Ah", "Kh", "7h", "2c", "9d"];
+  sel.forEach((el, i) => { el.value = start[i]; });
+  const pct = (n, d) => (100 * n / d).toFixed(1) + "%";
+  function draw() {
+    const cards = sel.map((el) => el.value);
+    const out = document.getElementById("calc-out"), now = document.getElementById("calc-now");
+    out.innerHTML = "";
+    let r;
+    try { r = PC.plusCardOdds(cards.slice(0, 2), cards.slice(2)); }
+    catch (e) { now.textContent = "Each card can only be picked once."; return; }
+    now.textContent = "Right now your best five cards make: " + PC.CATEGORY_NAMES[r.before] + ".";
+    const row = (name, n) => {
+      const tr = out.insertRow();
+      tr.insertCell().textContent = name;
+      tr.insertCell().textContent = n + " of " + r.unseen;
+      tr.insertCell().textContent = pct(n, r.unseen);
+    };
+    const head = out.createTHead().insertRow();
+    ["The plus card…", "Cards", "Chance"].forEach((t) => { const th = document.createElement("th"); th.textContent = t; head.appendChild(th); });
+    row("…improves your hand", r.improves);
+    row("…matches the rank of one of your two cards", r.pairsHoleCard);
+    row("…gives you a new flush draw", r.newFlushDraw);
+    row("…gives you a new straight draw", r.newStraightDraw);
+    r.byCategory.forEach((n, cat) => { if (n && cat > r.before) row("…makes " + ["", "a pair", "two pair", "three of a kind", "a straight", "a flush", "a full house", "four of a kind", "a straight flush"][cat], n); });
+  }
+  sel.forEach((el) => el.addEventListener("change", draw));
+  document.getElementById("calc-random").addEventListener("click", () => {
+    const pool = deck.slice();
+    sel.forEach((el) => { el.value = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; });
+    draw();
+  });
+  draw();
+})();
 </script>
 </body>
 </html>

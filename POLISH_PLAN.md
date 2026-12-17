@@ -88,7 +88,7 @@ From the outside audit (`docs/AUDIT_2026-11.md`, "Still open"). Ordered by value
 - [x] **Link the pages to each other** (2026-11-26): header link on `/app/` (new tab, so a hand in progress is not
   lost), top link and closing line on the guide. Link resolution tested against the served app; the visual check
   is in Phase 0.
-- [ ] **Conditional third-card calculator**: pick your two cards and the flop, get the exact chance the plus card is
+- [x] **Conditional third-card calculator** (2026-12-17: `static/plus-card.js`, checked against `sim/plus_card_calc.py`): pick your two cards and the flop, get the exact chance the plus card is
   each kind of out (`sim/third_card_odds.py` already enumerates this; the page needs a small client-side version).
 - [ ] A worked example of one hand before and after the plus card, a short glossary, and one consistent term for the
   third card.
