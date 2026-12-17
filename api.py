@@ -43,7 +43,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 import demo_limits
-from analytics import AnalyticsLog, build_hand_record, simulate_standard_holdem_baseline
+from analytics import (
+    AnalyticsLog,
+    build_hand_record,
+    simulate_holdem_plus_baseline,
+    simulate_standard_holdem_baseline,
+)
 from betting_state_machine import ActionType, BETTING_STREETS, IllegalActionError
 from demo_showcase import build_demo_script, serialize_demo_script
 from hand_evaluator import describe_hand_rank, evaluate_best_of
@@ -220,6 +225,14 @@ def _cleanup_idle(now: Optional[float] = None) -> None:
 # request would be wasteful (a few thousand hand evaluations) for a
 # number that doesn't depend on any table's actual play.
 _BASELINE_CACHE: Optional[Dict[str, float]] = None
+_PLUS_BASELINE_CACHE: Optional[Dict[str, float]] = None
+
+
+def _holdem_plus_baseline() -> Dict[str, float]:
+    global _PLUS_BASELINE_CACHE
+    if _PLUS_BASELINE_CACHE is None:
+        _PLUS_BASELINE_CACHE = simulate_holdem_plus_baseline(5000, rng=random.Random(0))
+    return _PLUS_BASELINE_CACHE
 
 
 def _standard_holdem_baseline() -> Dict[str, float]:
@@ -887,6 +900,8 @@ def get_analytics(table_id: str) -> dict:
     session = _get_table(table_id)
     summary = session.analytics.summary()
     summary["standard_holdem_baseline"] = _standard_holdem_baseline()
+    summary["holdem_plus_baseline"] = _holdem_plus_baseline()
+    summary["showdown_hands_recorded"] = sum(len(r.showdown_categories) for r in session.analytics.records)
     return summary
 
 

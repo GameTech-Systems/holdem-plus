@@ -1511,3 +1511,24 @@ def test_idle_tables_and_unseated_guests_are_cleaned_up():
     assert stale_id not in api_module.TABLES
     assert seated in api_module.GUESTS
     assert loose not in api_module.GUESTS
+
+
+def test_analytics_includes_both_reference_baselines_and_showdown_count():
+    table_id = make_table(max_seats=2, starting_stack=1000)
+    p0, p1 = make_guest(), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    client.post(f"/tables/{table_id}/start")
+    _play_to_first_hand_completion(table_id)
+    data = client.get(f"/tables/{table_id}/analytics").json()
+    for key in ("standard_holdem_baseline", "holdem_plus_baseline"):
+        assert abs(sum(data[key].values()) - 1) < 1e-9
+    # Best 5 of 8 makes high card rarer and flushes commoner than best 5 of 7.
+    assert data["holdem_plus_baseline"]["HIGH_CARD"] < data["standard_holdem_baseline"]["HIGH_CARD"]
+    assert data["holdem_plus_baseline"]["FLUSH"] > data["standard_holdem_baseline"]["FLUSH"]
+    assert data["showdown_hands_recorded"] in (0, 2)  # checked down to showdown (2 hands) or won by a fold (0)
+
+
+def test_analytics_page_is_served():
+    resp = client.get("/app/analytics.html")
+    assert resp.status_code == 200 and "Table stats" in resp.text

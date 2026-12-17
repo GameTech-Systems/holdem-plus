@@ -103,9 +103,9 @@ From the outside audit (`docs/AUDIT_2026-11.md`, "Still open"). Ordered by value
 `/tables/{id}/analytics` returns real numbers (hands/hour, pot in big blinds, showdown frequency, category
 distribution against a standard-Hold'em baseline, thumbs feedback) and nothing displays them.
 
-- [ ] A read-only panel or `static/analytics.html` showing those numbers, with the category distribution against
+- [x] A read-only panel or `static/analytics.html` (2026-12-17; linked as "Table stats" from the table; adds a Hold'em Plus best-5-of-8 reference beside the Hold'em one) showing those numbers, with the category distribution against
   `standard_holdem_baseline` given the most visual weight (it is the hypothesis test from the tech plan).
-- [ ] No charting dependency: `<div>` bars or inline SVG are enough.
+- [x] No charting dependency: `<div>` bars or inline SVG are enough.
 
 **Done when:** one screen answers "is Hold'em Plus producing bigger, more varied hands than standard Hold'em at
 this table" without reading JSON.
