@@ -5,6 +5,8 @@ online poker rooms and casinos. Hold'em Plus is Texas Hold'em with a third hole 
 showdown is the best 5 of 8 cards.
 
 - **Live demo:** https://holdem-plus-demo.onrender.com/app/
+- **For poker rooms:** https://holdem-plus-demo.onrender.com/app/operator.html (the game on one page; numbers from
+  [`sim/operator_numbers.py`](sim/operator_numbers.py)).
 - **Strategy Guide:** https://holdem-plus-demo.onrender.com/app/strategy.html (source:
   [`static/strategy.html`](static/strategy.html); every number comes from the [equity simulation](sim/README.md)).
   The demo and the guide link to each other.
@@ -26,9 +28,10 @@ analytics.py                hands/hour, pot vs blinds, showdown frequency, hand-
 demo_showcase.py            three scripted, deterministic showcase hands (GET /demo/script)
 api.py                      REST + WebSocket layer
 example_usage.py            runnable orchestrator example
-test_*.py                   264 tests (pytest)
+test_*.py                   266 tests (pytest)
 static/index.html           the demo table client (vanilla JS), served at /app/; links to the Strategy Guide
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
+static/operator.html        the game on one page for poker rooms (rules, dealing, Rabbit Runner, math, links)
 sim/                        C equity simulator, evaluator validation, run_checks.sh, replication notes
 .github/workflows/          equity-sim.yml, tests.yml, unpack-zip.yml
 docs/                       audit records
@@ -41,7 +44,7 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 264 passed
+bash sim/run_checks.sh py        # pytest: 266 passed
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, about 2 minutes
 python3 example_usage.py         # orchestrator demo, no network
 uvicorn api:app --reload         # server on http://127.0.0.1:8000 (Swagger UI at /docs)

@@ -1532,3 +1532,25 @@ def test_analytics_includes_both_reference_baselines_and_showdown_count():
 def test_analytics_page_is_served():
     resp = client.get("/app/analytics.html")
     assert resp.status_code == 200 and "Table stats" in resp.text
+
+
+def test_operator_page_and_its_numbers_are_served():
+    page = client.get("/app/operator.html")
+    assert page.status_code == 200 and "dealing procedure" in page.text
+    assert "operator-numbers.json" in page.text
+    data = client.get("/app/operator-numbers.json").json()
+    assert [r["category"] for r in data["rows"]][0] == "HIGH_CARD"
+    assert abs(sum(r["holdem_pct"] for r in data["rows"]) - 100) < 0.1
+    assert abs(sum(r["plus_pct"] for r in data["rows"]) - 100) < 0.1
+    # The Hold'em estimate must land on the exact best-5-of-7 frequencies, or the simulation is off.
+    for r in data["rows"]:
+        assert abs(r["holdem_pct"] - r["holdem_exact_pct"]) < 0.15, r
+    # Card budget: 3 per player + 5 board + 4 burns, never more than a deck.
+    assert data["cards_used"]["10"] == 39 <= 52
+
+
+def test_operator_page_stays_public_safe():
+    # The operator page is public: rules, dealing, math and links only.
+    text = client.get("/app/operator.html").text.lower()
+    for word in ("dealer assist", "pricing", "partner", "contact us", "license fee"):
+        assert word not in text

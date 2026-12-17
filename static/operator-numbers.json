@@ -1,0 +1,86 @@
+{
+ "generated_by": "sim/operator_numbers.py",
+ "hands_per_game": 1000000,
+ "seed": 1,
+ "rows": [
+  {
+   "category": "HIGH_CARD",
+   "label": "High card",
+   "holdem_pct": 17.45,
+   "holdem_exact_pct": 17.41,
+   "plus_pct": 7.12
+  },
+  {
+   "category": "PAIR",
+   "label": "One pair",
+   "holdem_pct": 43.78,
+   "holdem_exact_pct": 43.82,
+   "plus_pct": 31.3
+  },
+  {
+   "category": "TWO_PAIR",
+   "label": "Two pair",
+   "holdem_pct": 23.5,
+   "holdem_exact_pct": 23.5,
+   "plus_pct": 34.31
+  },
+  {
+   "category": "TRIPS",
+   "label": "Three of a kind",
+   "holdem_pct": 4.84,
+   "holdem_exact_pct": 4.83,
+   "plus_pct": 5.12
+  },
+  {
+   "category": "STRAIGHT",
+   "label": "Straight",
+   "holdem_pct": 4.62,
+   "holdem_exact_pct": 4.62,
+   "plus_pct": 8.93
+  },
+  {
+   "category": "FLUSH",
+   "label": "Flush",
+   "holdem_pct": 3.01,
+   "holdem_exact_pct": 3.03,
+   "plus_pct": 6.75
+  },
+  {
+   "category": "FULL_HOUSE",
+   "label": "Full house",
+   "holdem_pct": 2.6,
+   "holdem_exact_pct": 2.6,
+   "plus_pct": 6.07
+  },
+  {
+   "category": "QUADS",
+   "label": "Four of a kind",
+   "holdem_pct": 0.17,
+   "holdem_exact_pct": 0.17,
+   "plus_pct": 0.33
+  },
+  {
+   "category": "STRAIGHT_FLUSH",
+   "label": "Straight flush",
+   "holdem_pct": 0.03,
+   "holdem_exact_pct": 0.03,
+   "plus_pct": 0.08
+  }
+ ],
+ "straight_or_better": {
+  "holdem_pct": 10.43,
+  "holdem_exact_pct": 10.44,
+  "plus_pct": 22.16
+ },
+ "cards_used": {
+  "2": 15,
+  "3": 18,
+  "4": 21,
+  "5": 24,
+  "6": 27,
+  "7": 30,
+  "8": 33,
+  "9": 36,
+  "10": 39
+ }
+}
