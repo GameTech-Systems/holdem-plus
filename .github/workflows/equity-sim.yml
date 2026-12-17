@@ -13,10 +13,10 @@ on:
         description: RNG seed (nonzero)
         default: "88172645463325252"
   pull_request:
-    paths: ["sim/**", "static/strategy.html", ".github/workflows/equity-sim.yml"]
+    paths: ["sim/**", "static/strategy.html", "static/strategy-data.json", ".github/workflows/equity-sim.yml"]
   push:
     branches: [main]
-    paths: ["sim/**", "static/strategy.html", ".github/workflows/equity-sim.yml"]
+    paths: ["sim/**", "static/strategy.html", "static/strategy-data.json", ".github/workflows/equity-sim.yml"]
 
 jobs:
   simulate:
@@ -42,7 +42,8 @@ jobs:
       # --- Layer 2: the simulator program itself --------------------------------------------------
       - name: Invalid arguments are rejected (a zero seed or zero trials used to produce garbage silently)
         run: |
-          for args in "--seed 0" "--seed abc" "--seed -1" "--hu-trials 0" "--six-trials x" "--bogus"; do
+          for args in "--seed 0" "--seed abc" "--seed -1" "--hu-trials 0" "--six-trials x" "--bogus" \
+                      "--players 1" "--players 11" "--players x" "--trials 100" "--players 3 --trials 1" "--players 3 --six-trials 100"; do
             if ./equity $args >/dev/null 2>&1; then echo "accepted invalid arguments: $args"; exit 1; fi
           done
 
@@ -77,7 +78,34 @@ jobs:
               print(f"| {n} | {h} | {se['hu']['h'][i]} | {k} | {d['hu']['p'][i]} | {diff:+.1f} | {se['hu']['d'][i]} | {d['six']['h'][i]} | {d['six']['p'][i]} |")
           print(f"\nLargest standard error: {max(se['hu']['h'] + se['hu']['p'] + se['hu']['d']):.3f} heads-up, {max(se['six']['h'] + se['six']['p'] + se['six']['d']):.3f} six-handed.")
           PY
+
+      # --- Every table size, 2 to 10 players (static/strategy-data.json is committed) ------------------
+      - name: Committed table-size data (conservation, published AA/KK values, monotonic, buckets, 2-player = heads-up)
+        run: python sim/table_sizes.py check static/strategy-data.json --results results.json
+      - name: Regenerate every table size and require the committed file to match (default seed only)
+        if: ${{ !inputs.seed || inputs.seed == '88172645463325252' }}
+        run: |
+          python sim/table_sizes.py run ./equity --out table_sizes.json
+          cmp static/strategy-data.json table_sizes.json && echo "committed table-size data reproduced exactly"
+      - name: Summarize table sizes
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          d = json.load(open("static/strategy-data.json"))["sizes"]
+          R = "AKQJT98765432"
+          def idx(name):
+              i, j = R.index(name[0]), R.index(name[1])
+              return i*13+j if name[0] == name[1] or name.endswith("s") else j*13+i
+          print("\n### Equity by table size (Hold'em / Plus, %)\n")
+          print("| Hand | " + " | ".join(f"{p} players" for p in range(2, 11)) + " |\n|---|" + "---|" * 9)
+          for n in ["AA", "KK", "AKs", "AKo", "JTs", "77", "72o"]:
+              i = idx(n)
+              print(f"| {n} | " + " | ".join(f"{d[str(p)]['h'][i]} / {d[str(p)]['p'][i]}" for p in range(2, 11)) + " |")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: equity-results
-          path: results.json
+          path: |
+            results.json
+            table_sizes.json
+          if-no-files-found: ignore

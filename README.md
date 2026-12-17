@@ -118,11 +118,13 @@ changes the game:
 
 **Where the numbers come from.** Every number on the guide comes from
 [`sim/holdem_plus_equity.c`](sim/holdem_plus_equity.c): all-in equity for all 169 starting hands, Hold'em against
-Hold'em Plus on the same deals, heads-up (300,000 deals each) and six-handed (150,000), with standard errors. This is
+Hold'em Plus on the same deals, at every table size from 2 to 10 players (300,000 deals each heads-up, 150,000 at
+3 to 10 players), with standard errors. The guide loads them from `static/strategy-data.json`. This is
 raw strength against random hands that never fold, **not profit**; the tiers and opening ranges are labelled
 provisional rule-of-thumb guidance. The evaluator is validated in layers (exact 5- and 7-card counts, all 7,462
 distinct five-card hands, 24 hand-derived edge cases, a 40,000-showdown cross-check against `hand_evaluator.py`), and
-`sim/check_published.py` fails if the page's embedded data ever drifts from a fresh simulation.
+`sim/check_published.py` fails if the published data drifts from a fresh simulation or a number quoted in the
+guide's text no longer matches it.
 
 Replication steps and limits: [`sim/README.md`](sim/README.md). Audit record: [`docs/AUDIT_2026-11.md`](docs/AUDIT_2026-11.md).
 To re-run everything: `bash sim/run_checks.sh sim`.

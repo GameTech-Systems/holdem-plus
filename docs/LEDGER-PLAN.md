@@ -10,9 +10,9 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [x] S4 Protect the public demo: limits, cleanup and a warm start (Sonnet · high)
 
 ## Phase 1 · Strategy Guide for every table size
-- [ ] S6 Equity simulator for every table size, 2 to 10 players (Opus · high)
-- [ ] S7 Strategy Guide: table-size selector and short-handed / full-ring charts (Sonnet · high)
-- [ ] S8 Strategy sections for 3 to 5 handed and 7 to 10 handed play (Sonnet · high)
+- [x] S6 Equity simulator for every table size, 2 to 10 players (Opus · high)
+- [x] S7 Strategy Guide: table-size selector and short-handed / full-ring charts (Sonnet · high)
+- [x] S8 Strategy sections for 3 to 5 handed and 7 to 10 handed play (Sonnet · high)
 - [x] S9 Conditional third-card calculator (Sonnet · high)
 - [x] S10 Glossary, one name for the third card, and a worked example hand (Haiku · medium)
 

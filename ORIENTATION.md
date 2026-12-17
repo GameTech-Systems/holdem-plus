@@ -26,7 +26,7 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 | `api.py` | REST + WebSocket layer. In-memory, single process. |
 | `demo_limits.py` | Per-IP rate limits, table and seat caps, idle cleanup for the public demo (used by `api.py`). |
 | `test_*.py` | 269 tests (`pytest -q`). |
-| `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide (data embedded as `const D=...`). `static/operator.html` is the one-page summary for poker rooms; its numbers are `static/operator-numbers.json`, written by `sim/operator_numbers.py` (deterministic; `--check` compares). |
+| `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide; its numbers load from `static/strategy-data.json` (2 to 10 players). `static/operator.html` is the one-page summary for poker rooms; its numbers are `static/operator-numbers.json`, written by `sim/operator_numbers.py` (deterministic; `--check` compares). |
 | `sim/` | C simulator, evaluator validation scripts, `run_checks.sh`, `README.md` (replication notes). |
 | `.github/workflows/` | `equity-sim.yml` (simulation), `tests.yml` (pytest), `unpack-zip.yml` (zip updates). |
 | `HANDOFF.md`, `POLISH_PLAN.md`, `docs/` | Current state, backlog, audit records. |

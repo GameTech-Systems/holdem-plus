@@ -3,6 +3,8 @@
  * vs Hold'em Plus (third hole card, best 5 of 8), plus 14 three-card shapes.
  * Build:  gcc -O2 -o equity holdem_plus_equity.c -lm
  * Run:    ./equity [--hu-trials N] [--six-trials N] [--seed S] > results.json
+ *         ./equity --players P [--trials N] [--seed S] > players-P.json
+ *                      (one table size, P = 2..10 players, i.e. 1..9 random opponents; see "Any table size" in README.md)
  *         ./equity --cmp       (reads "n a1..an b1..bn" lines, prints -1/0/1; used by cross_check.py)
  *         ./equity --eval      (reads "n c1..cn" lines, prints the evaluator's rank code; used by exhaustive_check.py)
  *         ./equity --selftest  (exhaustive evaluator checks; exits 1 on any failure; ~20 seconds)
@@ -41,13 +43,16 @@ static inline double share(uint32_t me,const uint32_t*o,int n){int ties=0;for(in
 static double se_of(double s,double s2,long N){double m=s/N,v=(s2/N-m*m)*N/(N-1.0);return v>0?sqrt(v/N):0;}
 /* se[0]=SE of Hold'em equity, se[1]=SE of Plus equity, se[2]=SE of the paired difference (Plus minus Hold'em),
    all as fractions of the pot (multiply by 100 for percentage points). */
+/* MAXOP = most random opponents (10-handed table). Deck use per deal is 3*op+6 cards (hole, board, third cards):
+   33 of the 50 unseen cards at op=9, so every table size fits in one deck. */
+#define MAXOP 9
 static __attribute__((noinline)) void hand_eq(int h0,int h1,int op,long N,double*eh,double*ep,double*cs,long*cn,double*se){
- if(op<1||op>5){*eh=*ep=0;se[0]=se[1]=se[2]=0;return;} /* only 1 or 5 are ever passed; also tells the compiler the range of op */
+ if(op<1||op>MAXOP){*eh=*ep=0;se[0]=se[1]=se[2]=0;return;} /* 1..9 opponents; also tells the compiler the range of op */
  int d[50],m=0;for(int c=0;c<52;c++)if(c!=h0&&c!=h1)d[m++]=c;
  int k=3*op+6,suited=((h0&3)==(h1&3));double sh=0,sp=0,sh2=0,sp2=0,sd=0,sd2=0;
  for(long n=0;n<N;n++){
   for(int i=0;i<k;i++){int j=i+rnd()%(50-i);int t=d[i];d[i]=d[j];d[j]=t;}
-  int*bd=d+2*op,third=d[2*op+5],c[8];uint32_t o7[5],o8[5];
+  int*bd=d+2*op,third=d[2*op+5],c[8];uint32_t o7[MAXOP],o8[MAXOP];
   c[0]=h0;c[1]=h1;for(int i=0;i<5;i++)c[2+i]=bd[i];
   uint32_t m7=ev(c,7);c[7]=third;uint32_t m8=ev(c,8);
   for(int o=0;o<op;o++){int x[8];x[0]=d[2*o];x[1]=d[2*o+1];for(int i=0;i<5;i++)x[2+i]=bd[i];o7[o]=ev(x,7);x[7]=d[2*op+6+o];o8[o]=ev(x,8);}
@@ -59,11 +64,12 @@ static __attribute__((noinline)) void hand_eq(int h0,int h1,int op,long N,double
  *eh=sh/N;*ep=sp/N;se[0]=se_of(sh,sh2,N);se[1]=se_of(sp,sp2,N);se[2]=se_of(sd,sd2,N);
 }
 static double shape_eq(const int*x,int op,long N,double*se){
+ if(op<1||op>MAXOP){*se=0;return 0;} /* 3*op+5 cards per deal: 32 of 49 at op=9 */
  int d[49],m=0;for(int c=0;c<52;c++){int u=0;for(int i=0;i<3;i++)if(x[i]==c)u=1;if(!u)d[m++]=c;}
  int k=3*op+5;double s=0,s2=0;
  for(long n=0;n<N;n++){
   for(int i=0;i<k;i++){int j=i+rnd()%(49-i);int t=d[i];d[i]=d[j];d[j]=t;}
-  int*bd=d+3*op,c[8];uint32_t o[5];
+  int*bd=d+3*op,c[8];uint32_t o[MAXOP];
   for(int i=0;i<3;i++)c[i]=x[i];
   for(int i=0;i<5;i++)c[3+i]=bd[i];
   uint32_t me=ev(c,8);
@@ -72,6 +78,11 @@ static double shape_eq(const int*x,int op,long N,double*se){
  }
  *se=se_of(s,s2,N);return s/N;
 }
+/* Chart cell id = i*13+j (row i, column j, A..2). One fixed suit assignment per class: pairs c/d of the rank,
+   suited both clubs, offsuit clubs + diamonds. */
+static void cell_cards(int i,int j,int*h0,int*h1){int a=12-i,b=12-j;if(i==j){*h0=a*4;*h1=a*4+1;}else if(i<j){*h0=a*4;*h1=b*4;}else{*h0=b*4;*h1=a*4+1;}}
+static const char*SHN[]={"Trips","Aces + king","Nines + ace kicker","Nines + low kicker","Fives + junk","Ace-high, three suited","King-queen-jack, three suited","9-8-7, three suited","J-10-9, rainbow","Ace-king suited + low off","Ace-king-queen, rainbow","Ace + two low, rainbow","Jack-10 suited + low off","Rainbow junk"};
+static const char*SHX[]={"7s7h7d","AsAhKd","9s9hAd","9s9h4d","5s5h9d","As9s4s","KsQsJs","9s8s7s","JsTh9d","AsKs4d","AsKhQd","As8h3d","JsTs4d","9s5h2d"};
 static int pc(const char*s){const char*R="23456789TJQKA",*U="cdhs";int r=strchr(R,s[0])-R,u=strchr(U,s[1])-U;return r*4+u;}
 static void cmp_mode(void){int n;while(scanf("%d",&n)==1){int a[8],b[8];for(int i=0;i<n;i++)(void)!scanf("%d",&a[i]);for(int i=0;i<n;i++)(void)!scanf("%d",&b[i]);uint32_t x=ev(a,n),y=ev(b,n);printf("%d\n",x>y?1:x<y?-1:0);}}
 
@@ -124,27 +135,61 @@ static u64 parse_seed(const char*s){
  if(errno||e==s||*e||s[0]=='-'||v==0){fprintf(stderr,"--seed needs a nonzero unsigned integer (xorshift cannot run from 0), got '%s'\n",s);exit(2);}
  return v;
 }
+static void print_arr(const double*A,int prec){printf("[");for(int i=0;i<169;i++){if(A[i]<0)printf("null");else printf(prec==1?"%.1f":"%.3f",A[i]);printf(i<168?",":"");}printf("]");}
+/* One table size: P players = P-1 random opponents, every starting hand and every three-card shape run with N deals
+   each from seed SEED0. The hand loop is the same one the default run uses, so --players 2 with the default seed and
+   300000 trials reproduces the default run's heads-up arrays exactly (h, p, pr, su, mi and their SEs). */
+static int players_mode(int P,long N){
+ int op=P-1;static double H[169],Pl[169],C[3][169],E[3][169];
+ for(int i=0;i<13;i++)for(int j=0;j<13;j++){
+  int h0,h1;cell_cards(i,j,&h0,&h1);
+  double cs[3]={0},eh,ep,se[3];long cn[3]={0};
+  hand_eq(h0,h1,op,N,&eh,&ep,cs,cn,se);
+  int id=i*13+j;H[id]=eh*100;Pl[id]=ep*100;
+  for(int e=0;e<3;e++)E[e][id]=se[e]*100;
+  for(int c=0;c<3;c++)C[c][id]=cn[c]?cs[c]/cn[c]*100:-1;
+ }
+ printf("{\"players\":%d,\"h\":",P);print_arr(H,1);printf(",\"p\":");print_arr(Pl,1);
+ printf(",\"pr\":");print_arr(C[0],1);printf(",\"su\":");print_arr(C[1],1);printf(",\"mi\":");print_arr(C[2],1);
+ printf(",\"sh\":[");
+ for(int s=0;s<14;s++){int x[3]={pc(SHX[s]),pc(SHX[s]+2),pc(SHX[s]+4)};double se,e=shape_eq(x,op,N,&se);
+  printf("[\"%s\",\"%s\",%.1f,%.3f]%s",SHN[s],SHX[s],e*100,se*100,s<13?",":"");}
+ printf("],\"se\":{\"h\":");print_arr(E[0],3);printf(",\"p\":");print_arr(E[1],3);printf(",\"d\":");print_arr(E[2],3);
+ printf("},\"meta\":{\"seed\":\"%llu\",\"players\":%d,\"trials\":%ld,\"se_units\":\"percentage points (1 standard error)\"}}\n",(unsigned long long)SEED0,P,N);
+ return 0;
+}
+static int parse_players(const char*s){
+ char*e;errno=0;long v=strtol(s,&e,10);
+ if(errno||e==s||*e||v<2||v>MAXOP+1){fprintf(stderr,"--players needs an integer from 2 to %d, got '%s'\n",MAXOP+1,s);exit(2);}
+ return (int)v;
+}
 int main(int argc,char**argv){
- long NH=300000,NS=150000;
+ long NH=300000,NS=150000,NT=0;int NP=0,legacy=0;
  for(int i=1;i<argc;i++){
   if(!strcmp(argv[i],"--cmp")){cmp_mode();return 0;}
   else if(!strcmp(argv[i],"--eval")){eval_mode();return 0;}
   else if(!strcmp(argv[i],"--selftest"))return selftest();
-  else if(!strcmp(argv[i],"--hu-trials")&&i+1<argc)NH=parse_trials("--hu-trials",argv[++i]);
-  else if(!strcmp(argv[i],"--six-trials")&&i+1<argc)NS=parse_trials("--six-trials",argv[++i]);
+  else if(!strcmp(argv[i],"--hu-trials")&&i+1<argc){NH=parse_trials("--hu-trials",argv[++i]);legacy=1;}
+  else if(!strcmp(argv[i],"--six-trials")&&i+1<argc){NS=parse_trials("--six-trials",argv[++i]);legacy=1;}
+  else if(!strcmp(argv[i],"--players")&&i+1<argc)NP=parse_players(argv[++i]);
+  else if(!strcmp(argv[i],"--trials")&&i+1<argc)NT=parse_trials("--trials",argv[++i]);
   else if(!strcmp(argv[i],"--seed")&&i+1<argc)SEED0=S=parse_seed(argv[++i]);
-  else{fprintf(stderr,"usage: %s [--hu-trials N] [--six-trials N] [--seed S] | --cmp | --eval | --selftest\n",argv[0]);return 2;}
+  else{fprintf(stderr,"usage: %s [--hu-trials N] [--six-trials N] [--seed S] | --players P [--trials N] [--seed S] | --cmp | --eval | --selftest\n",argv[0]);return 2;}
  }
+ if(NP&&legacy){fprintf(stderr,"--players takes --trials, not --hu-trials or --six-trials\n");return 2;}
+ if(NT&&!NP){fprintf(stderr,"--trials needs --players\n");return 2;}
+ if(NP)return players_mode(NP,NT?NT:(NP==2?NH:NS));
  double H[2][169],P[2][169],C[3][169],E[3][2][169];int ops[2]={1,5};
  for(int v=0;v<2;v++){
   for(int i=0;i<13;i++)for(int j=0;j<13;j++){
-   int a=12-i,b=12-j,h0,h1;
-   if(i==j){h0=a*4;h1=a*4+1;}else if(i<j){h0=a*4;h1=b*4;}else{h0=b*4;h1=a*4+1;}
+   int h0,h1;cell_cards(i,j,&h0,&h1);
    double cs[3]={0},eh,ep,se[3];long cn[3]={0};
    hand_eq(h0,h1,ops[v],v?NS:NH,&eh,&ep,cs,cn,se);
    int id=i*13+j;H[v][id]=eh*100;P[v][id]=ep*100;
    for(int e=0;e<3;e++)E[e][v][id]=se[e]*100;
-   for(int c=0;c<3;c++)C[c][id]=cn[c]?cs[c]/cn[c]*100:-1;
+   /* Third-card buckets are published for heads-up only. Before Dec 2026 this line ran for both passes, so the
+      6-handed pass overwrote them and hu.pr/su/mi held 6-handed numbers; table_sizes.py check now catches that. */
+   if(v==0)for(int c=0;c<3;c++)C[c][id]=cn[c]?cs[c]/cn[c]*100:-1;
   }
  }
  printf("{\"hu\":{\"h\":");
@@ -152,8 +197,7 @@ int main(int argc,char**argv){
  #define ARR3(A) {printf("[");for(int i=0;i<169;i++){printf("%.3f",A[i]);printf(i<168?",":"");}printf("]");}
  ARR(H[0]);printf(",\"p\":");ARR(P[0]);printf(",\"pr\":");ARR(C[0]);printf(",\"su\":");ARR(C[1]);printf(",\"mi\":");ARR(C[2]);
  printf("},\"six\":{\"h\":");ARR(H[1]);printf(",\"p\":");ARR(P[1]);printf("},\"sh\":[");
- const char*nm[]={"Trips","Aces + king","Nines + ace kicker","Nines + low kicker","Fives + junk","Ace-high, three suited","King-queen-jack, three suited","9-8-7, three suited","J-10-9, rainbow","Ace-king suited + low off","Ace-king-queen, rainbow","Ace + two low, rainbow","Jack-10 suited + low off","Rainbow junk"};
- const char*ex[]={"7s7h7d","AsAhKd","9s9hAd","9s9h4d","5s5h9d","As9s4s","KsQsJs","9s8s7s","JsTh9d","AsKs4d","AsKhQd","As8h3d","JsTs4d","9s5h2d"};
+ const char**nm=SHN,**ex=SHX;
  for(int s=0;s<14;s++){int x[3]={pc(ex[s]),pc(ex[s]+2),pc(ex[s]+4)};
   /* Two separate statements, six-handed first: the RNG stream is shared, so the order matters. The original
      code made both calls inside one printf(), whose argument evaluation order C leaves unspecified (gcc happens

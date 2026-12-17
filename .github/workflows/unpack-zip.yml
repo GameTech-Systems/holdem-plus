@@ -71,6 +71,7 @@ jobs:
               (re.compile(r"^docs/[A-Za-z0-9_.-]+\.md$"), "doc"),
               (re.compile(r"^sim/[A-Za-z0-9_.-]+\.(c|py|md|sh)$"), "sim"),
               (re.compile(r"^static/[A-Za-z0-9_.-]+\.(html|css|js|svg)$"), "static"),
+              (re.compile(r"^static/strategy-data\.json$"), "sim"),              # Strategy Guide data, from sim/table_sizes.py
               (re.compile(r"^\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml$"), "workflow"),
           ]
           PROTECTED = {"CODE_OF_CONDUCT.md", "TRADEMARKS.md"}  # match a pattern above but are legal files: hand-edit only
@@ -195,7 +196,7 @@ jobs:
           emit("found", "true")
           emit("changed", "true" if written else "false")
           # Which validation to run. hand_evaluator.py / poker_types.py also feed the simulation cross-checks.
-          sim = ("sim" in kinds or "static/strategy.html" in written
+          sim = ("sim" in kinds or "static/strategy.html" in written or "static/strategy-data.json" in written
                  or any(w in ("hand_evaluator.py", "poker_types.py") for w in written))
           py = bool(kinds & {"py", "static"}) or sim
           emit("checks", "all" if (py and sim) else "sim" if sim else "py" if py else "none")

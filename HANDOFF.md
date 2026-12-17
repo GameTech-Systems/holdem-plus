@@ -98,10 +98,11 @@ whether there is anything to animate); every pause must go through `revealSleep(
 output, never from memory of the shape. jsdom checks structure, not layout: seat crowding at 4+ and 6+ seats is
 still unseen.
 
-**Strategy Guide data.** `sim/holdem_plus_equity.c` produces `results.json`; the same JSON is embedded in
-`static/strategy.html` as `const D=...`; `sim/check_published.py` fails if they differ (default seed and trial
-counts only). If you change the simulator or the guide's numbers, regenerate and re-embed together, and run
-`bash sim/run_checks.sh sim`.
+**Strategy Guide data.** The guide loads `static/strategy-data.json`: equity tables for 2 to 10 players, written by
+`python sim/table_sizes.py run ./equity` (about 2 minutes on 4 cores) and committed. CI regenerates it and fails if the
+committed copy differs. `sim/check_published.py` checks that its 2-player table equals a fresh default run, every
+figure quoted in the guide's text, and the opening-range rows (`sim/opening_ranges.py`). If you change the simulator
+or the guide's numbers, regenerate, then run `bash sim/run_checks.sh sim` and `bash sim/run_checks.sh sizes`.
 
 **Equity numbers are raw strength, not profit.** Keep that wording wherever they appear.
 
