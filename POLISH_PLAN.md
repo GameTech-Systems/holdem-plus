@@ -18,8 +18,9 @@ is summarized; the long write-ups are in git history (`git show dab98db^:POLISH_
 ## Phase 0: get the pending work live, then clear the browser bar
 
 - [x] ~~Apply the 2026-11-25 update~~ (applied by the unpack workflow, commit `dba8e71`).
-- [ ] Confirm the "Tests" and "Equity simulation" workflows are green on GitHub (run the latter once by hand).
-- [ ] Load the deployed URL in a real browser and click through, at minimum:
+- [x] Confirm the "Tests" and "Equity simulation" workflows are green on GitHub (both green on `main`, 2026-11-26).
+- [ ] Load the deployed URL in a real browser and click through, at minimum (automated pass done 2026-12-17, see
+  `docs/BROWSER_PASS_2026-12.md`; a person's click-through is still to do):
   - seat two tabs at a table, play a hand to completion, open "Hand history", use Rabbit Runner once and confirm it
     shows in the last-hand banner and the history log; watch the scripted demo end to end, including "Hands
     played so far";
@@ -65,10 +66,9 @@ need this sequencing written from scratch anyway, on top of a protocol integrati
 
 ## Phase 1: hand-history follow-through
 
-- [ ] Pagination in the UI ("show 50 more"; the endpoint already takes `limit`).
-- [ ] A failure state for `refreshHandHistory()` (it currently swallows errors and can sit on the empty
-  placeholder forever).
-- [ ] A rigged 3+ player side-pot test through the real API/history path (a forced short-stack all-in producing
+- [x] Pagination in the UI ("show 50 more"; `/hands` now also returns `hands_retained`). 2026-12-17.
+- [x] A failure state for `refreshHandHistory()` (message plus "Try again", 2026-12-17).
+- [x] A rigged 3+ player side-pot test (`test_side_pot_with_different_winners_through_api_and_history`; history entries now carry `pots` with winners per pot) through the real API/history path (a forced short-stack all-in producing
   more than one `Pot` with different winners per pot), in the style of `_build_rigged_heads_up_deck`.
 
 **Done when:** that test passes, the panel answers "more than 50 hands" and "the fetch failed", and it has been seen
@@ -76,10 +76,10 @@ working in a browser.
 
 ## Phase 2: third showcase hand (side pots)
 
-- [ ] A third `DemoHand` in `demo_showcase.py`: 3 to 4 seats, one short stack all-in, a genuine main pot and side
+- [x] (2026-12-17, S12: "Side Pots", Lee/Pat/Vic) A third `DemoHand` in `demo_showcase.py`: 3 to 4 seats, one short stack all-in, a genuine main pot and side
   pot with different winners, narration clear enough for someone who has never seen a side pot.
-- [ ] `test_demo_showcase.py` coverage at the rigor of the existing two hands; teaser copy and README say "three".
-- [ ] Check the `.demo-seat` layout is not cramped at 4 seats.
+- [x] `test_demo_showcase.py` coverage at the rigor of the existing two hands; teaser copy and README say "three".
+- [x] Check the `.demo-seat` layout is not cramped (the hand uses 3 seats; checked at 390px and 1280px).
 
 ## Phase 2.5: Strategy Guide follow-ups (new)
 
@@ -88,10 +88,10 @@ From the outside audit (`docs/AUDIT_2026-11.md`, "Still open"). Ordered by value
 - [x] **Link the pages to each other** (2026-11-26): header link on `/app/` (new tab, so a hand in progress is not
   lost), top link and closing line on the guide. Link resolution tested against the served app; the visual check
   is in Phase 0.
-- [ ] **Conditional third-card calculator**: pick your two cards and the flop, get the exact chance the plus card is
+- [x] **Conditional third-card calculator** (2026-12-17: `static/plus-card.js`, checked against `sim/plus_card_calc.py`): pick your two cards and the flop, get the exact chance the plus card is
   each kind of out (`sim/third_card_odds.py` already enumerates this; the page needs a small client-side version).
-- [ ] A worked example of one hand before and after the plus card, a short glossary, and one consistent term for the
-  third card.
+- [x] A worked example of one hand before and after the plus card, a short glossary, and one consistent term for the
+  third card ("plus card"), 2026-12-17.
 - [ ] Position-aware, fold-equity, multi-street simulation as a **separate** program beside the equity simulator
   (which stays the simple, auditable baseline). Only then revisit the opening ranges and tiers, which are
   provisional judgment today.
@@ -103,9 +103,9 @@ From the outside audit (`docs/AUDIT_2026-11.md`, "Still open"). Ordered by value
 `/tables/{id}/analytics` returns real numbers (hands/hour, pot in big blinds, showdown frequency, category
 distribution against a standard-Hold'em baseline, thumbs feedback) and nothing displays them.
 
-- [ ] A read-only panel or `static/analytics.html` showing those numbers, with the category distribution against
+- [x] A read-only panel or `static/analytics.html` (2026-12-17; linked as "Table stats" from the table; adds a Hold'em Plus best-5-of-8 reference beside the Hold'em one) showing those numbers, with the category distribution against
   `standard_holdem_baseline` given the most visual weight (it is the hypothesis test from the tech plan).
-- [ ] No charting dependency: `<div>` bars or inline SVG are enough.
+- [x] No charting dependency: `<div>` bars or inline SVG are enough.
 
 **Done when:** one screen answers "is Hold'em Plus producing bigger, more varied hands than standard Hold'em at
 this table" without reading JSON.
@@ -115,4 +115,4 @@ this table" without reading JSON.
 Forking a mature open-source client (PokerTH's web client, or a lighter one) for the table UI, per the tech plan's
 Section 3.2. A multi-session commitment with its own integration layer and licensing review; deserves its own plan
 if it is ever started. Also open, lower urgency: no persistence (a restart loses every table), no multi-table
-routing in the public API, no rate limiting or abuse protection on a public unauthenticated demo.
+routing in the public API. (Rate limits, caps and idle cleanup were added 2026-12-17, `demo_limits.py`.)

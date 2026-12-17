@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hold'em Plus: table stats</title>
+<style>
+  :root {
+    --bg: #14171C; --accent: #C9A227; --text: #ECE7DD; --muted: #8B9099;
+    --panel: #1C2027; --panel-border: #2A2F38;
+    --s-table: #C9A227; --s-plus: #6FA287; --s-holdem: #7A8AA6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 2rem 1.2rem 3rem; }
+  h1 { font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif; font-weight: 500; font-size: 1.9rem; margin: 0 0 .3rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
+  a { color: var(--accent); }
+  .lede, .note { color: var(--muted); }
+  .note { font-size: .85rem; margin: .5rem 0 0; }
+  .panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; padding: 1.1rem 1.2rem; margin-top: 1rem; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .7rem; }
+  .tile { border: 1px solid var(--panel-border); border-radius: 8px; padding: .7rem .8rem; }
+  .tile b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: .82rem; }
+  .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .82rem; color: var(--muted); margin-bottom: .7rem; }
+  .legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; }
+  .cat { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .2rem .7rem; align-items: center; padding: .35rem 0; border-top: 1px solid var(--panel-border); }
+  .cat:first-of-type { border-top: 0; }
+  .cat-name { font-size: .88rem; }
+  .bars { display: grid; gap: 3px; }
+  .bar { display: grid; grid-template-columns: minmax(0, 1fr) 3.4rem; gap: .5rem; align-items: center; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar div { height: .7rem; border-radius: 2px; min-width: 1px; }
+  .bar span { text-align: right; }
+  .empty { color: var(--muted); }
+  @media (max-width: 520px) { .cat { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="index.html">← Back to the demo</a></p>
+  <h1>Table stats</h1>
+  <p class="lede" id="lede">Is Hold'em Plus producing bigger hands at this table?</p>
+
+  <section class="panel">
+    <h2>At a glance</h2>
+    <div class="tiles" id="tiles"><p class="empty">Loading…</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>Hands shown at showdown, by category</h2>
+    <div class="legend">
+      <span><i style="background:var(--s-table)"></i>This table's showdowns</span>
+      <span><i style="background:var(--s-plus)"></i>Hold'em Plus, every hand dealt out</span>
+      <span><i style="background:var(--s-holdem)"></i>Standard Hold'em, every hand dealt out</span>
+    </div>
+    <div id="cats"></div>
+    <p class="note">The two reference series deal 5,000 random hands each through the same evaluator the game uses, with
+      nobody folding: 7 cards for Hold'em, 8 for Hold'em Plus. They show what the plus card does on its own. This table's
+      showdowns are a filtered sample (weak hands usually fold first), so they run stronger than either reference, and with
+      only a few hands the bars move a lot.</p>
+  </section>
+  <p class="note" id="updated"></p>
+</main>
+<script>
+(() => {
+  const CATS = [["STRAIGHT_FLUSH", "Straight flush"], ["QUADS", "Four of a kind"], ["FULL_HOUSE", "Full house"],
+    ["FLUSH", "Flush"], ["STRAIGHT", "Straight"], ["TRIPS", "Three of a kind"], ["TWO_PAIR", "Two pair"],
+    ["PAIR", "Pair"], ["HIGH_CARD", "High card"]];
+  const params = new URLSearchParams(location.search);
+  const tableId = params.get("table");
+  const API_BASE = params.get("api") || location.origin;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const pct = (x) => (100 * x).toFixed(1) + "%";
+
+  function tile(value, label) { const t = el("div", "tile"); t.append(el("b", null, value), el("span", null, label)); return t; }
+
+  function render(d) {
+    const tiles = document.getElementById("tiles");
+    tiles.replaceChildren(
+      tile(String(d.hands_recorded), "hands played"),
+      tile(d.hands_per_hour == null ? "–" : Math.round(d.hands_per_hour).toString(), "hands per hour"),
+      tile(d.average_pot_in_big_blinds == null ? "–" : d.average_pot_in_big_blinds.toFixed(1), "average pot, in big blinds"),
+      tile(d.showdown_frequency == null ? "–" : pct(d.showdown_frequency), "hands that reach showdown"),
+    );
+    const series = [["--s-table", d.category_distribution || {}], ["--s-plus", d.holdem_plus_baseline || {}], ["--s-holdem", d.standard_holdem_baseline || {}]];
+    const max = Math.max(0.01, ...series.flatMap(([, s]) => Object.values(s)));
+    const cats = document.getElementById("cats");
+    cats.replaceChildren();
+    for (const [key, name] of CATS) {
+      const row = el("div", "cat");
+      const bars = el("div", "bars");
+      for (const [color, s] of series) {
+        const v = s[key] || 0, bar = el("div", "bar"), fill = el("div");
+        fill.style.width = (100 * v / max) + "%";
+        fill.style.background = `var(${color})`;
+        bar.append(fill, el("span", null, pct(v)));
+        bars.append(bar);
+      }
+      row.append(el("div", "cat-name", name), bars);
+      cats.append(row);
+    }
+    const n = d.showdown_hands_recorded || 0;
+    document.getElementById("lede").textContent = n
+      ? `Is Hold'em Plus producing bigger hands at table ${tableId}? Based on ${n} hand${n === 1 ? "" : "s"} shown at showdown so far.`
+      : `No hands have reached a showdown at table ${tableId} yet, so only the two reference series are shown.`;
+    document.getElementById("updated").textContent = "Updated " + new Date().toLocaleTimeString() + ". Refreshes every 15 seconds.";
+  }
+
+  async function load() {
+    try {
+      const resp = await fetch(`${API_BASE}/tables/${encodeURIComponent(tableId)}/analytics`);
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(body.detail || resp.statusText);
+      render(body);
+    } catch (e) {
+      document.getElementById("tiles").replaceChildren(el("p", "empty", "Couldn't load this table's stats: " + e.message));
+    }
+  }
+
+  if (!tableId) {
+    document.getElementById("lede").textContent = "Open this page from a table in the demo (the “Table stats” link), or add ?table=<table id> to the address.";
+    document.getElementById("tiles").replaceChildren(el("p", "empty", "No table selected."));
+    return;
+  }
+  load();
+  setInterval(load, 15000);
+})();
+</script>
+</body>
+</html>

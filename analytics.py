@@ -221,3 +221,27 @@ def simulate_standard_holdem_baseline(
         seven = deck[:7]  # 2 "hole" + 5 "community", order doesn't matter to the evaluator
         categories.append(evaluate_best_of(seven).category)
     return _category_fractions(categories)
+
+
+def simulate_holdem_plus_baseline(
+    num_hands: int = 5000,
+    rng: Optional[random.Random] = None,
+) -> Dict[str, float]:
+    """
+    The same reference for Hold'em Plus: 3 hole cards + 5 community,
+    best 5 of 8, every hand dealt to the river. Side by side with
+    simulate_standard_holdem_baseline() this shows what the plus card
+    does to hand categories on its own, before any folding; a table's
+    showdown hands are a filtered sample (weak hands fold), so they run
+    stronger than either baseline.
+    """
+    if num_hands < 1:
+        raise ValueError("num_hands must be at least 1")
+    rng = rng or random.Random()
+    categories: List[HandCategory] = []
+    deck_template = list(full_deck())
+    for _ in range(num_hands):
+        deck = list(deck_template)
+        rng.shuffle(deck)
+        categories.append(evaluate_best_of(deck[:8]).category)
+    return _category_fractions(categories)

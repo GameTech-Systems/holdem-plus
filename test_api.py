@@ -47,7 +47,10 @@ def join(table_id: str, player_id: str) -> None:
 def test_health_check():
     resp = client.get("/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok"}
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["uptime_seconds"] >= 0
+    assert body["open_tables"] == len(__import__("api").TABLES)
 
 
 def test_create_guest_returns_player_id_and_display_name():
@@ -880,11 +883,11 @@ def test_fold_at_every_street_ends_hand_cleanly_and_conserves_chips(n_clears):
 # (test_demo_showcase.py) covers the scripted poker logic itself.
 # ---------------------------------------------------------------------------
 
-def test_demo_script_endpoint_returns_both_showcase_hands_in_order():
+def test_demo_script_endpoint_returns_all_showcase_hands_in_order():
     resp = client.get("/demo/script")
     assert resp.status_code == 200
     hands = resp.json()["hands"]
-    assert [h["title"] for h in hands] == ["The Extra Card", "Rabbit Runner"]
+    assert [h["title"] for h in hands] == ["The Plus Card", "Rabbit Runner", "Side Pots"]
 
 
 def test_demo_script_endpoint_stands_entirely_on_its_own():
@@ -954,7 +957,7 @@ def test_hand_history_empty_before_any_hand_completes():
     join(table_id, p1)
     client.post(f"/tables/{table_id}/start")
 
-    assert client.get(f"/tables/{table_id}/hands").json() == {"hands": [], "total_hands_played": 0}
+    assert client.get(f"/tables/{table_id}/hands").json() == {"hands": [], "total_hands_played": 0, "hands_retained": 0}
 
 
 def test_hand_history_available_even_before_table_is_started():
@@ -963,7 +966,7 @@ def test_hand_history_available_even_before_table_is_started():
     table_id = make_table()
     resp = client.get(f"/tables/{table_id}/hands")
     assert resp.status_code == 200
-    assert resp.json() == {"hands": [], "total_hands_played": 0}
+    assert resp.json() == {"hands": [], "total_hands_played": 0, "hands_retained": 0}
 
 
 def test_hand_history_unknown_table_returns_404():
@@ -1341,3 +1344,254 @@ def test_last_hand_hand_descriptions_match_the_history_entry():
     state = client.get(f"/tables/{table_id}/state").json()
     entry = client.get(f"/tables/{table_id}/hands").json()["hands"][0]
     assert state["last_hand"]["hand_descriptions"] == entry["hand_descriptions"]
+
+
+def test_state_carries_display_names_for_seated_players():
+    table_id = make_table(max_seats=2)
+    p0, p1 = make_guest("Ann"), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    names = client.get(f"/tables/{table_id}/state").json()["display_names"]
+    assert names[p0] == "Ann"
+    assert names[p1].startswith("Guest-")
+
+
+def test_guest_display_name_is_trimmed_and_capped():
+    resp = client.post("/guest", json={"display_name": "  A  very\n long name that keeps going and going  "})
+    name = resp.json()["display_name"]
+    assert "\n" not in name and not name.startswith(" ")
+    assert len(name) <= 24
+    blank = client.post("/guest", json={"display_name": "   "}).json()["display_name"]
+    assert blank.startswith("Guest-")
+
+
+def _three_way_all_in_side_pot_table(monkeypatch, seed: int):
+    """
+    3 seats through the real API: one short stack (10) and two 40s, all
+    in preflop. The short stack can only win the main pot (30); the side
+    pot (60) is between the two big stacks. `seed` fixes the shuffle.
+    """
+    import random as _random
+    import api as api_module
+
+    real_create = api_module.Tournament.create.__func__
+
+    def create(cls, *args, **kwargs):
+        kwargs["rng"] = _random.Random(seed)
+        t = real_create(cls, *args, **kwargs)
+        short = kwargs.get("player_ids", args[0] if args else None)[0]
+        t.stacks[short] = 10
+        return t
+
+    monkeypatch.setattr(api_module.Tournament, "create", classmethod(create))
+    table_id = make_table(max_seats=3, starting_stack=40)
+    players = [make_guest(n) for n in ("Short", "Big1", "Big2")]
+    for p in players:
+        join(table_id, p)
+    assert client.post(f"/tables/{table_id}/start").status_code == 200
+    for _ in range(6):
+        state = client.get(f"/tables/{table_id}/state").json()
+        if state["hands_completed"] >= 1:
+            break
+        actor = state["hand"]["current_actor"]
+        resp = client.post(f"/tables/{table_id}/actions",
+                           json={"player_id": actor, "action_type": "ALL_IN", "amount": 0})
+        assert resp.status_code == 200, resp.text
+    history = client.get(f"/tables/{table_id}/hands").json()
+    return players, history["hands"][0]
+
+
+def test_side_pot_with_different_winners_through_api_and_history(monkeypatch):
+    """
+    POLISH_PLAN Phase 1: a forced short-stack all-in producing a main and
+    a side pot won by different players, checked end to end through the
+    API and the hand-history entry (not just side_pots.py in isolation).
+    Seeds are searched deterministically for a deal where the short
+    stack wins the main pot, so the test does not depend on luck.
+    """
+    for seed in range(200):
+        monkeypatch.undo()
+        players, hand = _three_way_all_in_side_pot_table(monkeypatch, seed)
+        short, big1, big2 = players
+        pots = hand["pots"]
+        if len(pots) == 2 and pots[0]["winners"] == [short]:
+            break
+    else:
+        pytest.fail("no seed in range gave the short stack the main pot")
+
+    main, side = pots
+    assert main["amount"] == 30 and sorted(main["eligible"]) == sorted(players)
+    assert side["amount"] == 60 and sorted(side["eligible"]) == sorted([big1, big2])
+    assert short not in side["winners"]
+    # Payouts agree with the per-pot winners.
+    expected = {}
+    for pot in pots:
+        share = pot["amount"] // len(pot["winners"])
+        for w in pot["winners"]:
+            expected[w] = expected.get(w, 0) + share
+    assert sum(hand["payouts"].values()) == 90
+    for pid, amt in expected.items():
+        assert abs(hand["payouts"][pid] - amt) <= 1  # odd chip on a split
+    assert set(hand["revealed_hands"]) == set(players)
+
+
+def test_hand_history_reports_how_many_hands_are_retained():
+    table_id = make_table(max_seats=2, starting_stack=1000)
+    p0, p1 = make_guest(), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    client.post(f"/tables/{table_id}/start")
+    _play_to_first_hand_completion(table_id)
+    data = client.get(f"/tables/{table_id}/hands?limit=1").json()
+    assert data["hands_retained"] == 1 and data["total_hands_played"] == 1
+    assert len(data["hands"][0]["pots"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Demo protection (ledger step S4): rate limits, caps, idle cleanup
+# ---------------------------------------------------------------------------
+
+def test_rate_limit_refuses_a_burst_of_new_tables_with_429():
+    import api as api_module
+    api_module.RATE_LIMITER.enabled = True
+    allowed, _window = api_module.demo_limits.RATE_LIMITS["table"]
+    codes = [
+        client.post("/tables", json={"max_seats": 2}, headers={"X-Forwarded-For": "203.0.113.7"}).status_code
+        for _ in range(allowed + 1)
+    ]
+    assert codes[:allowed] == [200] * allowed
+    assert codes[-1] == 429
+    # A different client is unaffected.
+    other = client.post("/tables", json={"max_seats": 2}, headers={"X-Forwarded-For": "203.0.113.8"})
+    assert other.status_code == 200
+
+
+def test_rate_limiter_window_resets():
+    from demo_limits import RateLimiter
+    now = [0.0]
+    rl = RateLimiter({"x": (2, 10)}, clock=lambda: now[0])
+    assert rl.check("a", "x") is None and rl.check("a", "x") is None
+    assert rl.check("a", "x") is not None
+    now[0] = 10.5
+    assert rl.check("a", "x") is None
+
+
+def test_static_app_and_health_are_never_rate_limited():
+    from demo_limits import bucket_for
+    assert bucket_for("GET", "/app/") is None
+    assert bucket_for("GET", "/health") is None
+    assert bucket_for("POST", "/tables/abc/actions") == "action"
+    assert bucket_for("GET", "/tables/abc/state") == "read"
+
+
+def test_table_size_and_stack_are_capped():
+    assert client.post("/tables", json={"max_seats": 11}).status_code == 400
+    assert client.post("/tables", json={"max_seats": 2, "starting_stack": 5}).status_code == 400
+    assert client.post("/tables", json={"max_seats": 2, "starting_stack": 10_000_000}).status_code == 400
+
+
+def test_open_table_cap_returns_503(monkeypatch):
+    import api as api_module
+    monkeypatch.setattr(api_module.demo_limits, "MAX_OPEN_TABLES", len(api_module.TABLES))
+    resp = client.post("/tables", json={"max_seats": 2})
+    assert resp.status_code == 503
+
+
+def test_idle_tables_and_unseated_guests_are_cleaned_up():
+    import api as api_module
+    table_id = make_table(max_seats=2)
+    seated, loose = make_guest(), make_guest()
+    join(table_id, seated)
+    later = time.time() + api_module.demo_limits.TABLE_IDLE_SECONDS + api_module.demo_limits.GUEST_IDLE_SECONDS + 1
+    # Touching the table keeps it; an untouched one goes.
+    api_module.TABLES[table_id].last_activity = later - 5
+    stale_id = make_table(max_seats=2)
+    api_module._cleanup_idle(now=later)
+    assert table_id in api_module.TABLES
+    assert stale_id not in api_module.TABLES
+    assert seated in api_module.GUESTS
+    assert loose not in api_module.GUESTS
+
+
+def test_analytics_includes_both_reference_baselines_and_showdown_count():
+    table_id = make_table(max_seats=2, starting_stack=1000)
+    p0, p1 = make_guest(), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    client.post(f"/tables/{table_id}/start")
+    _play_to_first_hand_completion(table_id)
+    data = client.get(f"/tables/{table_id}/analytics").json()
+    for key in ("standard_holdem_baseline", "holdem_plus_baseline"):
+        assert abs(sum(data[key].values()) - 1) < 1e-9
+    # Best 5 of 8 makes high card rarer and flushes commoner than best 5 of 7.
+    assert data["holdem_plus_baseline"]["HIGH_CARD"] < data["standard_holdem_baseline"]["HIGH_CARD"]
+    assert data["holdem_plus_baseline"]["FLUSH"] > data["standard_holdem_baseline"]["FLUSH"]
+    assert data["showdown_hands_recorded"] in (0, 2)  # checked down to showdown (2 hands) or won by a fold (0)
+
+
+def test_analytics_page_is_served():
+    resp = client.get("/app/analytics.html")
+    assert resp.status_code == 200 and "Table stats" in resp.text
+
+
+def test_operator_page_and_its_numbers_are_served():
+    page = client.get("/app/operator.html")
+    assert page.status_code == 200 and "dealing procedure" in page.text
+    assert "operator-numbers.json" in page.text
+    data = client.get("/app/operator-numbers.json").json()
+    assert [r["category"] for r in data["rows"]][0] == "HIGH_CARD"
+    assert abs(sum(r["holdem_pct"] for r in data["rows"]) - 100) < 0.1
+    assert abs(sum(r["plus_pct"] for r in data["rows"]) - 100) < 0.1
+    # The Hold'em estimate must land on the exact best-5-of-7 frequencies, or the simulation is off.
+    for r in data["rows"]:
+        assert abs(r["holdem_pct"] - r["holdem_exact_pct"]) < 0.15, r
+    # Card budget: 3 per player + 5 board + 4 burns, never more than a deck.
+    assert data["cards_used"]["10"] == 39 <= 52
+
+
+def test_operator_page_stays_public_safe():
+    # The operator page is public: rules, dealing, math and links only.
+    text = client.get("/app/operator.html").text.lower()
+    for word in ("dealer assist", "pricing", "partner", "contact us", "license fee"):
+        assert word not in text
+
+
+def test_last_hand_reports_stacks_before_the_pot_is_paid():
+    # Both all in for 10: once the betting is over both stacks are 0, whatever the result.
+    table_id = make_table(max_seats=2, starting_stack=10)
+    p0, p1 = make_guest(), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    client.post(f"/tables/{table_id}/start")
+    actor = client.get(f"/tables/{table_id}/state").json()["hand"]["current_actor"]
+    other = p1 if actor == p0 else p0
+    client.post(f"/tables/{table_id}/actions", json={"player_id": actor, "action_type": "ALL_IN"})
+    last = client.post(
+        f"/tables/{table_id}/actions", json={"player_id": other, "action_type": "ALL_IN"}
+    ).json()["last_hand"]
+    assert last["stacks_before_payout"] == {p0: 0, p1: 0}
+    assert sum(last["payouts"].values()) == 20
+
+
+def test_stacks_before_payout_after_a_preflop_fold():
+    table_id = make_table(max_seats=2, starting_stack=1000)
+    p0, p1 = make_guest(), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    client.post(f"/tables/{table_id}/start")
+    hand = client.get(f"/tables/{table_id}/state").json()["hand"]
+    folder = hand["current_actor"]
+    folder_bet = next(p["bet_this_street"] for p in hand["players"] if p["player_id"] == folder)
+    last = client.post(
+        f"/tables/{table_id}/actions", json={"player_id": folder, "action_type": "FOLD"}
+    ).json()["last_hand"]
+    assert last["stacks_before_payout"][folder] == 1000 - folder_bet
+
+
+def test_rate_limits_can_be_switched_off_for_local_runs(monkeypatch):
+    from demo_limits import RateLimiter
+
+    monkeypatch.setenv("HOLDEM_PLUS_RATE_LIMITS", "off")
+    assert RateLimiter().enabled is False
+    monkeypatch.delenv("HOLDEM_PLUS_RATE_LIMITS")
+    assert RateLimiter().enabled is True

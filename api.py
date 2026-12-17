@@ -37,11 +37,18 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from analytics import AnalyticsLog, build_hand_record, simulate_standard_holdem_baseline
+import demo_limits
+from analytics import (
+    AnalyticsLog,
+    build_hand_record,
+    simulate_holdem_plus_baseline,
+    simulate_standard_holdem_baseline,
+)
 from betting_state_machine import ActionType, BETTING_STREETS, IllegalActionError
 from demo_showcase import build_demo_script, serialize_demo_script
 from hand_evaluator import describe_hand_rank, evaluate_best_of
@@ -69,6 +76,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def _rate_limit(request: Request, call_next):
+    bucket = demo_limits.bucket_for(request.method, request.url.path)
+    if bucket is not None:
+        client = demo_limits.client_key(request.headers, request.client.host if request.client else None)
+        retry_after = RATE_LIMITER.check(client, bucket)
+        if retry_after is not None:
+            return JSONResponse(
+                {"detail": "Too many requests to the demo. Please wait a moment and try again."},
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )
+    return await call_next(request)
 
 
 # ---------------------------------------------------------------------------
@@ -167,10 +189,34 @@ class TableSession:
     # resets or repeats even once older entries have aged out.
     hand_history: List[HandHistoryEntry] = field(default_factory=list)
     hands_completed: int = 0
+    # Last time anyone read or changed this table (REST or WebSocket);
+    # tables idle longer than demo_limits.TABLE_IDLE_SECONDS are removed.
+    last_activity: float = field(default_factory=time.time)
 
 
 GUESTS: Dict[str, str] = {}          # player_id -> display_name
+GUEST_CREATED: Dict[str, float] = {}  # player_id -> time.time() at creation
 TABLES: Dict[str, TableSession] = {}  # table_id -> TableSession
+STARTED_AT = time.time()
+RATE_LIMITER = demo_limits.RateLimiter()
+
+
+def _cleanup_idle(now: Optional[float] = None) -> None:
+    """
+    Removes tables nobody has touched for TABLE_IDLE_SECONDS (and that
+    have no open WebSocket), then guest ids older than GUEST_IDLE_SECONDS
+    that are not seated at any remaining table. Called when a guest or a
+    table is created, so the demo needs no background thread.
+    """
+    now = time.time() if now is None else now
+    for tid in [tid for tid, t in TABLES.items()
+                if not t.connections and now - t.last_activity > demo_limits.TABLE_IDLE_SECONDS]:
+        del TABLES[tid]
+    seated = {pid for t in TABLES.values() for pid in t.player_ids}
+    for pid in [pid for pid, created in GUEST_CREATED.items()
+                if pid not in seated and now - created > demo_limits.GUEST_IDLE_SECONDS]:
+        GUEST_CREATED.pop(pid, None)
+        GUESTS.pop(pid, None)
 
 # Cached once per process: an empirical standard-Hold'em (best-5-of-7)
 # hand-category baseline, computed via this same codebase's evaluator
@@ -179,6 +225,14 @@ TABLES: Dict[str, TableSession] = {}  # table_id -> TableSession
 # request would be wasteful (a few thousand hand evaluations) for a
 # number that doesn't depend on any table's actual play.
 _BASELINE_CACHE: Optional[Dict[str, float]] = None
+_PLUS_BASELINE_CACHE: Optional[Dict[str, float]] = None
+
+
+def _holdem_plus_baseline() -> Dict[str, float]:
+    global _PLUS_BASELINE_CACHE
+    if _PLUS_BASELINE_CACHE is None:
+        _PLUS_BASELINE_CACHE = simulate_holdem_plus_baseline(5000, rng=random.Random(0))
+    return _PLUS_BASELINE_CACHE
 
 
 def _standard_holdem_baseline() -> Dict[str, float]:
@@ -207,6 +261,7 @@ def _get_table(table_id: str) -> TableSession:
     session = TABLES.get(table_id)
     if session is None:
         raise HTTPException(404, f"No such table: {table_id}")
+    session.last_activity = time.time()
     return session
 
 
@@ -332,6 +387,17 @@ def _record_rabbit_hunt_in_history(
 
 class GuestCreateRequest(BaseModel):
     display_name: Optional[str] = None
+
+
+# Display names are shown on the felt, so keep them short and single-line.
+MAX_DISPLAY_NAME_LENGTH = 24
+
+
+def _clean_display_name(raw: Optional[str]) -> Optional[str]:
+    if raw is None:
+        return None
+    name = " ".join(raw.split())[:MAX_DISPLAY_NAME_LENGTH].strip()
+    return name or None
 
 
 class CreateTableRequest(BaseModel):
@@ -474,7 +540,39 @@ def _serialize_hand_result(
         "folded_players": list(result.folded_players),
         "rabbit_hunt_eligible": rabbit_hunt_eligible,
         "runout": _serialize_runout(result.runout),
+        # Each stack once the betting is over and before any pot is paid
+        # (uncalled bets already returned). The client shows these during
+        # the all-in reveal so nobody's stack looks as if they never called.
+        "stacks_before_payout": {
+            pid: stack - result.payouts.get(pid, 0)
+            + (hand.rabbit_hunts.get(pid, 0) if hand is not None else 0)
+            for pid, stack in result.final_stacks.items()
+        },
     }
+
+
+def _serialize_pots(result: HandResult) -> List[dict]:
+    """
+    Each pot with its size, who could win it and who did. Winners are
+    worked out the same way side_pots.award_pots does (best hand among the
+    eligible players, ties split), from the hands revealed at showdown. A
+    pot with a single eligible player (everyone else folded) goes to them.
+    """
+    ranks = {
+        pid: evaluate_best_of(list(cards) + list(result.community_cards))
+        for pid, cards in result.revealed_hands.items()
+    }
+    out = []
+    for pot in result.pots:
+        eligible = list(pot.eligible_player_ids)
+        ranked = [pid for pid in eligible if pid in ranks]
+        if ranked:
+            best = max(ranks[pid] for pid in ranked)
+            winners = [pid for pid in ranked if ranks[pid] == best]
+        else:
+            winners = eligible[:1]
+        out.append({"amount": pot.amount, "eligible": eligible, "winners": winners})
+    return out
 
 
 def _serialize_hand_history_entry(entry: HandHistoryEntry) -> dict:
@@ -508,6 +606,7 @@ def _serialize_hand_history_entry(entry: HandHistoryEntry) -> dict:
         "folded_players": list(result.folded_players),
         "rabbit_hunt": entry.rabbit_hunt,
         "runout": _serialize_runout(result.runout),
+        "pots": _serialize_pots(result),
     }
 
 
@@ -517,6 +616,10 @@ def _serialize_state(session: TableSession, viewer_player_id: Optional[str]) -> 
         "status": session.status,
         "max_seats": session.max_seats,
         "seated_players": list(session.player_ids),
+        # player_id -> the name the guest typed, so the client can label
+        # seats, turn hints, the last-hand banner and hand history with
+        # names instead of raw ids. Public at a real table too.
+        "display_names": {pid: GUESTS.get(pid, pid[:6]) for pid in session.player_ids},
         # Cheap to include unconditionally (an int) so the client can show
         # a "Hand History (N)" label without a separate round trip just
         # to learn N -- the full log itself is still a separate fetch
@@ -607,14 +710,23 @@ def _serialize_state(session: TableSession, viewer_player_id: Optional[str]) -> 
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "uptime_seconds": int(time.time() - STARTED_AT),
+        "open_tables": len(TABLES),
+        "max_open_tables": demo_limits.MAX_OPEN_TABLES,
+    }
 
 
 @app.post("/guest")
 def create_guest(payload: GuestCreateRequest) -> dict:
+    _cleanup_idle()
+    if len(GUESTS) >= demo_limits.MAX_GUESTS:
+        raise HTTPException(503, "The demo has too many guests right now. Please try again later.")
     player_id = uuid.uuid4().hex[:12]
-    display_name = payload.display_name or f"Guest-{player_id[:4]}"
+    display_name = _clean_display_name(payload.display_name) or f"Guest-{player_id[:4]}"
     GUESTS[player_id] = display_name
+    GUEST_CREATED[player_id] = time.time()
     return {"player_id": player_id, "display_name": display_name}
 
 
@@ -622,6 +734,16 @@ def create_guest(payload: GuestCreateRequest) -> dict:
 def create_table(payload: CreateTableRequest) -> dict:
     if payload.max_seats < 2:
         raise HTTPException(400, "max_seats must be at least 2")
+    if payload.max_seats > demo_limits.MAX_SEATS:
+        raise HTTPException(400, f"max_seats can be at most {demo_limits.MAX_SEATS}")
+    if not demo_limits.MIN_STARTING_STACK <= payload.starting_stack <= demo_limits.MAX_STARTING_STACK:
+        raise HTTPException(
+            400,
+            f"starting_stack must be between {demo_limits.MIN_STARTING_STACK} and {demo_limits.MAX_STARTING_STACK}",
+        )
+    _cleanup_idle()
+    if len(TABLES) >= demo_limits.MAX_OPEN_TABLES:
+        raise HTTPException(503, "The demo has as many tables open as it can hold. Please try again later.")
     table_id = uuid.uuid4().hex[:8]
     TABLES[table_id] = TableSession(
         table_id=table_id,
@@ -697,6 +819,9 @@ def get_hand_history(table_id: str, limit: int = 50) -> dict:
     return {
         "hands": [_serialize_hand_history_entry(e) for e in reversed(recent)],
         "total_hands_played": session.hands_completed,
+        # How many entries are kept (at most MAX_HAND_HISTORY), so a client
+        # knows whether asking for a bigger `limit` can return anything more.
+        "hands_retained": len(session.hand_history),
     }
 
 
@@ -783,6 +908,8 @@ def get_analytics(table_id: str) -> dict:
     session = _get_table(table_id)
     summary = session.analytics.summary()
     summary["standard_holdem_baseline"] = _standard_holdem_baseline()
+    summary["holdem_plus_baseline"] = _holdem_plus_baseline()
+    summary["showdown_hands_recorded"] = sum(len(r.showdown_categories) for r in session.analytics.records)
     return summary
 
 
@@ -833,11 +960,13 @@ async def table_websocket(websocket: WebSocket, table_id: str, player_id: Option
         return
 
     session.connections[websocket] = player_id
+    session.last_activity = time.time()
     await websocket.send_json({"type": "state", **_serialize_state(session, player_id)})
 
     try:
         while True:
             msg = await websocket.receive_json()
+            session.last_activity = time.time()
             await _handle_ws_message(session, player_id, msg)
     except WebSocketDisconnect:
         pass
