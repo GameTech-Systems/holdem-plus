@@ -227,7 +227,7 @@ def _build_extra_card_showcase() -> DemoHand:
             kind="reveal",
             narration=(
                 "Flop: 9\u2663 8\u2666 7\u2660 -- and here's the Hold'em Plus part: everyone "
-                "still in gets a 3rd hole card, face down, before betting continues."
+                "still in gets the plus card (a 3rd hole card), face down, before betting continues."
             ),
             community_cards=[str(c) for c in hand.community_cards],
             players=_snapshot(hand),
@@ -267,8 +267,8 @@ def _build_extra_card_showcase() -> DemoHand:
         DemoEvent(
             kind="hand_result",
             narration=(
-                "Showdown! Kai's 3rd hole card (T\u2665) completes a T-9-8-7-6 straight -- a "
-                "hand that isn't reachable from this deal with only 2 hole cards. Ada's 3rd "
+                "Showdown! Kai's plus card (T\u2665) completes a T-9-8-7-6 straight -- a "
+                "hand that isn't reachable from this deal with only 2 hole cards. Ada's plus "
                 "card (2\u2660) gave her trip deuces off the board pair, still not enough to catch it."
             ),
             community_cards=[str(c) for c in hand.community_cards],
@@ -279,8 +279,8 @@ def _build_extra_card_showcase() -> DemoHand:
     )
 
     return DemoHand(
-        title="The Extra Card",
-        summary="Watch a 3rd hole card make a hand that plain Hold'em couldn't.",
+        title="The Plus Card",
+        summary="Watch the plus card (a 3rd hole card) make a hand that plain Hold'em couldn't.",
         events=events,
     )
 
@@ -320,7 +320,7 @@ def _build_rabbit_hunt_showcase() -> DemoHand:
     events.append(
         DemoEvent(
             kind="reveal",
-            narration="Flop: 9\u2660 3\u2663 2\u2663 -- 3rd hole cards go out.",
+            narration="Flop: 9\u2660 3\u2663 2\u2663 -- plus cards go out.",
             community_cards=[str(c) for c in hand.community_cards],
             players=_snapshot(hand),
             highlight=True,
@@ -383,8 +383,131 @@ def _build_rabbit_hunt_showcase() -> DemoHand:
     )
 
 
+# ---------------------------------------------------------------------------
+# Showcase hand 3: side pots
+# ---------------------------------------------------------------------------
+
+def _build_side_pot_showcase() -> DemoHand:
+    # Pat is short-stacked, so once Pat is all in, Lee and Vic keep
+    # betting into a separate side pot that Pat cannot win.
+    seat_order = [("Lee", 200), ("Pat", 40), ("Vic", 200)]  # seat 0 = button, 1 = SB, 2 = BB
+
+    hole = {
+        0: parse_cards("Kh Qh"),  # Lee
+        1: parse_cards("Ac Ad"),  # Pat
+        2: parse_cards("Qd Jd"),  # Vic
+    }
+    third = {
+        0: parse_cards("Kd")[0],
+        1: parse_cards("Ah")[0],
+        2: parse_cards("7c")[0],
+    }
+    community = parse_cards("Ks 7d 2c 9h 4s")  # flop, flop, flop, turn, river
+
+    deck = _build_scripted_deck(
+        num_players=3,
+        button_index=0,
+        hole_cards_by_seat=[tuple(hole[i]) for i in range(3)],
+        third_hole_card_by_seat=[third[i] for i in range(3)],
+        community_cards=tuple(community),
+    )
+
+    hand = Hand(seat_order=seat_order, button_index=0, small_blind=1, big_blind=2, deck=deck)
+    events: List[DemoEvent] = [
+        DemoEvent(
+            kind="deal",
+            narration=(
+                "Three players, but Pat has only 40 chips while Lee and Vic have 200 each. "
+                "Watch what happens to the pot once Pat is all in."
+            ),
+            community_cards=[],
+            players=_snapshot(hand),
+        )
+    ]
+
+    _apply(hand, events, "Lee", ActionType.RAISE, "Lee (button) raises to 6.", amount=6)
+    _apply(hand, events, "Pat", ActionType.ALL_IN, "Pat (small blind) goes all in for 40 -- every chip Pat has.")
+    _apply(hand, events, "Vic", ActionType.CALL, "Vic (big blind) calls 40.")
+    _apply(
+        hand, events, "Lee", ActionType.CALL,
+        "Lee calls 40. The pot is 120: 40 from each player. That is the main pot, and all three can win it.",
+    )
+
+    events.append(
+        DemoEvent(
+            kind="reveal",
+            narration="Flop: K\u2660 7\u2666 2\u2663 -- plus cards go out to all three, Pat included.",
+            community_cards=[str(c) for c in hand.community_cards],
+            players=_snapshot(hand),
+        )
+    )
+    _apply(
+        hand, events, "Vic", ActionType.BET,
+        "Pat has no chips left to bet, so the betting is between Vic and Lee. Vic bets 50.", amount=50,
+    )
+    _apply(
+        hand, events, "Lee", ActionType.CALL,
+        "Lee calls. Those 100 chips go into a side pot. Pat put nothing into it, so Pat can't win it.",
+    )
+    events.append(
+        DemoEvent(
+            kind="reveal",
+            narration="Main pot 120 (Pat, Lee, Vic) and side pot 100 (Lee and Vic only).",
+            community_cards=[str(c) for c in hand.community_cards],
+            players=_snapshot(hand),
+            highlight=True,
+        )
+    )
+
+    events.append(
+        DemoEvent(
+            kind="reveal",
+            narration="Turn: 9\u2665.",
+            community_cards=[str(c) for c in hand.community_cards],
+            players=_snapshot(hand),
+        )
+    )
+    _apply(hand, events, "Vic", ActionType.CHECK, "Vic checks.")
+    _apply(hand, events, "Lee", ActionType.CHECK, "Lee checks.")
+    events.append(
+        DemoEvent(
+            kind="reveal",
+            narration="River: 4\u2660.",
+            community_cards=[str(c) for c in hand.community_cards],
+            players=_snapshot(hand),
+        )
+    )
+    _apply(hand, events, "Vic", ActionType.CHECK, "Vic checks.")
+    _apply(hand, events, "Lee", ActionType.CHECK, "Lee checks -- showdown.")
+
+    assert hand.is_complete
+    assert [p.amount for p in hand.result.pots] == [120, 100]
+    assert hand.result.payouts == {"Pat": 120, "Lee": 100}
+    events.append(
+        DemoEvent(
+            kind="hand_result",
+            narration=(
+                "Showdown, one pot at a time. Side pot first, Lee against Vic: Lee's plus card (K\u2666) "
+                "makes three kings, beating Vic's pair of sevens, so Lee wins the 100. Then the main pot, "
+                "all three: Pat's plus card (A\u2665) makes three aces, the best hand at the table, so "
+                "Pat wins the 120. Pat had the best hand but could only win what Pat could match."
+            ),
+            community_cards=[str(c) for c in hand.community_cards],
+            players=_snapshot(hand),
+            payouts=dict(hand.result.payouts),
+            highlight=True,
+        )
+    )
+
+    return DemoHand(
+        title="Side Pots",
+        summary="A short stack goes all in: one hand, two pots, two different winners.",
+        events=events,
+    )
+
+
 def build_demo_script() -> List[DemoHand]:
-    return [_build_extra_card_showcase(), _build_rabbit_hunt_showcase()]
+    return [_build_extra_card_showcase(), _build_rabbit_hunt_showcase(), _build_side_pot_showcase()]
 
 
 def serialize_demo_script(hands: List[DemoHand]) -> List[dict]:

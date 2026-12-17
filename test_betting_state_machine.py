@@ -279,3 +279,44 @@ def test_hand_ends_early_when_folds_leave_one_player():
     assert flow.street == Street.HAND_COMPLETE
     assert flow.is_hand_over()
     assert len(round_.active_players()) == 1
+
+
+def test_turn_passes_on_when_first_seat_is_already_all_in():
+    """
+    Regression (found by the side-pot showcase, 2026-12-17): with the
+    first seat in the action order already all in, the first live player
+    bet and was then asked to act again instead of the next player.
+    """
+    players = make_players(3)
+    players[0].all_in = True
+    players[0].stack = 0
+    round_ = BettingRound(
+        street=Street.FLOP_BETTING,
+        players=players,
+        action_order=["p0", "p1", "p2"],
+        big_blind=10,
+    )
+    assert round_.current_actor_id == "p1"
+    round_.apply_action(Action("p1", ActionType.BET, 50))
+    assert round_.current_actor_id == "p2"
+    round_.apply_action(Action("p2", ActionType.CALL))
+    assert round_.is_complete()
+
+
+def test_turn_order_wraps_past_an_all_in_seat_mid_order():
+    players = make_players(4)
+    players[1].all_in = True
+    players[1].stack = 0
+    round_ = BettingRound(
+        street=Street.FLOP_BETTING,
+        players=players,
+        action_order=["p0", "p1", "p2", "p3"],
+        big_blind=10,
+    )
+    seen = []
+    for _ in range(3):
+        actor = round_.current_actor_id
+        seen.append(actor)
+        round_.apply_action(Action(actor, ActionType.CHECK))
+    assert seen == ["p0", "p2", "p3"]
+    assert round_.is_complete()

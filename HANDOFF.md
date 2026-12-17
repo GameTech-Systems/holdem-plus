@@ -6,7 +6,38 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-11-26): confirm the update landed, cross-link the pages
+## 0. Latest session (2026-12-17): ledger steps S1, S3, S4, S9 to S14
+
+All on branch `claude/project-thread-nguerz`, one commit per step, in pull request #3. 269 tests pass;
+`run_checks.sh sim` passed after S9.
+
+- **S1 browser pass.** Playwright at 390, 820 and 1440 px through every POLISH_PLAN Phase 0 item: report in
+  `docs/BROWSER_PASS_2026-12.md`, screenshots in `docs/browser-pass-2026-12/`, script `tools/browser_pass.js`
+  (run it against a local server started with `HOLDEM_PLUS_RATE_LIMITS=off`). Fixed seat overlap on phones,
+  seats off the felt, ids shown instead of names, the stuck end-of-game hint, and a stale highlight during reveals.
+  The container cannot reach the Render host; the live URL was checked in a cloud browser.
+- **S3 hand history.** Pots row (main and side pot winners), pages of 50 with "Show more", hands-retained count,
+  visible error with Try again. Side-pot test through the API.
+- **S4 public demo limits.** `demo_limits.py`: per-IP rate limits (429 + Retry-After), caps on tables, seats,
+  stacks and guests, idle cleanup, `/health` reports uptime and open tables. Tests run with the limiter off
+  (`conftest.py`). Cold starts remain until hosting is decided.
+- **S9** plus card calculator in the guide (`static/plus-card.js`, checked against `sim/plus_card_calc.py`).
+- **S10** "plus card" everywhere, a glossary and a worked example in the guide.
+- **S11** Table stats page `static/analytics.html` (linked from the table), with Hold'em and Hold'em Plus baselines.
+- **S12** third showcase hand "Side Pots". It exposed an engine bug, now fixed: when the first seat in the betting
+  order was already all in, the first bettor was asked to act twice (`BettingRound.apply_action`).
+- **S13** not built, by the owner's decision to keep the scripted demo as the only showcase.
+- **S14** `static/operator.html`, the game on one page for poker rooms: rules, dealing procedure, Rabbit Runner,
+  category frequencies from `sim/operator_numbers.py` (1,000,000 hands per game, `--check` compares), links.
+  Public-safe content only.
+- **Also** the all-in reveal now shows each stack as it stood before the pot was paid (`stacks_before_payout`
+  on `last_hand`), instead of the last caller's stack from before the call.
+
+**Not verified.** A person on a real phone and laptop (ledger S2). The dark demo next to the light guide is open.
+
+---
+
+## 0b. Previous session (2026-11-26): confirm the update landed, cross-link the pages
 
 **The update zip worked, on real GitHub.** Fresh clone of `main`: `unpack-zip.yml` and `tests.yml` are the delivered
 versions byte for byte, the stray root `unpack-zip.yml` is gone, and commit `dba8e71` by `github-actions[bot]`
@@ -31,69 +62,23 @@ pass on the edited tree.
 at phone width and dark/light contrast are unseen. Whether the "Equity simulation" and "Tests" workflows are green
 on GitHub is also unknown from here (the connector can read files but not Actions runs).
 
----
 
-## 0b. Previous pass (2026-11-25): verify the hand upload, make zip updates work
-
-**Starting point.** The previous session's audit work had been uploaded by hand because its zip/workflow attempt
-failed. Checked from a fresh clone of `main` at `00a32c9`.
-
-**Verified, all good.**
-- Every uploaded file is in the right place and byte-identical to the copy in the Claude project: `static/index.html`,
-  `static/strategy.html`, `sim/{holdem_plus_equity.c,README.md,cross_check.py,edge_cases.py,exhaustive_check.py,
-  third_card_odds.py,check_published.py}`, `.github/workflows/equity-sim.yml`, `HANDOFF.md`, and the engine, API and
-  test files.
-- `pytest`: **244 passed**.
-- Simulation pipeline, run end to end exactly as the workflow does: clean build, `--selftest`, exhaustive 7,462-hand
-  ordering, 24 edge cases, 40,000-showdown cross-check, six invalid-argument rejections, third-card odds
-  assertions, then a full default-seed run (41 s) that reproduces `strategy.html`'s embedded data exactly.
-- The Strategy Guide's prose numbers match the data (list in `docs/AUDIT_2026-11.md`).
-
-**Found and fixed (all now applied to `main`).**
-1. **`sim/run_checks.sh` never existed.** `unpack-zip.yml` calls it, so any zip touching `sim/` or `static/` would
-   have failed at validation, and the previous session's "every step passed locally" did not cover this. Created.
-2. **The unpack allowlist was far too narrow**: only `sim/*`, `static/strategy.html` and three root docs, so a zip
-   containing `static/index.html`, `api.py`, any test, or `orchestrator.py` was refused. Widened (rules in
-   `ORIENTATION.md`); legal and deployment files stay protected.
-3. **Unsafe paths were silently rewritten.** `../x.py` and `C:/x.py` were treated as a "wrapper folder" and stripped
-   to `x.py` before the safety check ran. Now refused first. (Never an escape from the repo, but wrong.)
-4. **Zip names with spaces broke the commit step** (`xargs` split on whitespace). Fixed with `xargs -d '\n'`.
-5. Validation now matches the change: docs-only zips run nothing, Python changes run pytest, `sim/` or strategy-page
-   changes run the full simulation checks, and a failure writes a "nothing was committed" note to the run summary.
-6. **`POLISH_PLAN.md` had been deleted** on 2026-09-11 (commit `dab98db`) and never restored, though this file and
-   the README lean on it. Restored, condensed and updated.
-7. A stray duplicate `unpack-zip.yml` sat in the repo root (the real one is in `.github/workflows/`). Delete it.
-8. Root `README.md` predated `sim/` and the Strategy Guide. Updated.
-9. New `tests.yml` runs pytest on every push and pull request (nothing did before; only the simulation workflow ran
-   automatically, and only for `sim/` paths).
-
-**Rehearsal.** The workflow's real `run:` blocks were extracted from the YAML and run against a local bare git
-remote with about 30 zips: good, wrapper-folder, spaces in the name, docs-only, workflow file without a token,
-unchanged files, no zip, corrupt zip, symlink, traversal, absolute and drive paths, protected and disallowed
-files, oversized, too many files, duplicates across zips, a zip with a failing test, and a zip with a tampered
-strategy-page number. The last two were run with the real validation and correctly committed nothing and left the
-zip in place. `actionlint` is clean on all three workflows.
-
-**Not verified at the time** (status now): the unpack workflow had never run on GitHub (**it has now, and worked**);
-`tests.yml` and `equity-sim.yml` runs are still unconfirmed; the connector used by Claude sessions is **read-only**,
-so a session cannot push and ships a zip instead; the live Render site was not reachable from a session; nothing has
-been looked at in a real browser, including the Strategy Guide at phone width and the Phase 0.5c reveal sequence.
+For older sessions see git history.
 
 ---
 
 ## 1. Do these next, in order
 
-1. On GitHub, Actions: confirm **Tests** and **Equity simulation** are green (run "Equity simulation" once from
-   "Run workflow" if it has not run since the update; it also attaches `results.json`).
-2. Upload this session's zip (`static/index.html`, `static/strategy.html`, `README.md`, `HANDOFF.md`,
-   `POLISH_PLAN.md`). "Unpack uploaded zip" should go green in about 3 minutes; it runs the full simulation checks
-   because the strategy page changed.
-3. Look at both pages in a real browser, phone and desktop: the new header link on `/app/` (does it wrap badly on a
-   narrow screen? does it open a new tab?) and the top link and closing line on `/app/strategy.html`. Then the
-   Phase 0 click-through in `POLISH_PLAN.md`, which still blocks calling Phase 0.5 done.
-4. Optional: add a `WORKFLOW_PAT` secret so future zips may also carry workflow files.
-5. Open decisions: the `TRADEMARKS.md` entity-name mismatch ("GamingTech, LLC" vs "GameTech Systems"), and posting
-   `welcome_message.md` to GitHub Discussions.
+1. Merge pull request #3; Render deploys `main`. Then the owner's click-through on a real phone and laptop
+   (ledger S2), using `docs/BROWSER_PASS_2026-12.md` as the checklist.
+2. Decide hosting (paid always-on, free with a waking-up screen, or Fly.io); cold starts and lost tables on
+   restart stay until then, and persistence (S16) only if partners ask for longer trials.
+3. The outside-model audit round (S5, then S15 before any pitch) needs the owner to run or provide access to the
+   outside reviewers.
+4. S18, the position-aware fold-equity simulation, best started after the table-size work in pull request #2
+   merges, since both feed the Strategy Guide's opening ranges.
+5. Open decisions: the `TRADEMARKS.md` entity-name mismatch, and posting `welcome_message.md` to GitHub
+   Discussions.
 
 ---
 
