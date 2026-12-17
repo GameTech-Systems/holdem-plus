@@ -47,7 +47,10 @@ def join(table_id: str, player_id: str) -> None:
 def test_health_check():
     resp = client.get("/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok"}
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["uptime_seconds"] >= 0
+    assert body["open_tables"] == len(__import__("api").TABLES)
 
 
 def test_create_guest_returns_player_id_and_display_name():
@@ -1442,3 +1445,69 @@ def test_hand_history_reports_how_many_hands_are_retained():
     data = client.get(f"/tables/{table_id}/hands?limit=1").json()
     assert data["hands_retained"] == 1 and data["total_hands_played"] == 1
     assert len(data["hands"][0]["pots"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Demo protection (ledger step S4): rate limits, caps, idle cleanup
+# ---------------------------------------------------------------------------
+
+def test_rate_limit_refuses_a_burst_of_new_tables_with_429():
+    import api as api_module
+    api_module.RATE_LIMITER.enabled = True
+    allowed, _window = api_module.demo_limits.RATE_LIMITS["table"]
+    codes = [
+        client.post("/tables", json={"max_seats": 2}, headers={"X-Forwarded-For": "203.0.113.7"}).status_code
+        for _ in range(allowed + 1)
+    ]
+    assert codes[:allowed] == [200] * allowed
+    assert codes[-1] == 429
+    # A different client is unaffected.
+    other = client.post("/tables", json={"max_seats": 2}, headers={"X-Forwarded-For": "203.0.113.8"})
+    assert other.status_code == 200
+
+
+def test_rate_limiter_window_resets():
+    from demo_limits import RateLimiter
+    now = [0.0]
+    rl = RateLimiter({"x": (2, 10)}, clock=lambda: now[0])
+    assert rl.check("a", "x") is None and rl.check("a", "x") is None
+    assert rl.check("a", "x") is not None
+    now[0] = 10.5
+    assert rl.check("a", "x") is None
+
+
+def test_static_app_and_health_are_never_rate_limited():
+    from demo_limits import bucket_for
+    assert bucket_for("GET", "/app/") is None
+    assert bucket_for("GET", "/health") is None
+    assert bucket_for("POST", "/tables/abc/actions") == "action"
+    assert bucket_for("GET", "/tables/abc/state") == "read"
+
+
+def test_table_size_and_stack_are_capped():
+    assert client.post("/tables", json={"max_seats": 11}).status_code == 400
+    assert client.post("/tables", json={"max_seats": 2, "starting_stack": 5}).status_code == 400
+    assert client.post("/tables", json={"max_seats": 2, "starting_stack": 10_000_000}).status_code == 400
+
+
+def test_open_table_cap_returns_503(monkeypatch):
+    import api as api_module
+    monkeypatch.setattr(api_module.demo_limits, "MAX_OPEN_TABLES", len(api_module.TABLES))
+    resp = client.post("/tables", json={"max_seats": 2})
+    assert resp.status_code == 503
+
+
+def test_idle_tables_and_unseated_guests_are_cleaned_up():
+    import api as api_module
+    table_id = make_table(max_seats=2)
+    seated, loose = make_guest(), make_guest()
+    join(table_id, seated)
+    later = time.time() + api_module.demo_limits.TABLE_IDLE_SECONDS + api_module.demo_limits.GUEST_IDLE_SECONDS + 1
+    # Touching the table keeps it; an untouched one goes.
+    api_module.TABLES[table_id].last_activity = later - 5
+    stale_id = make_table(max_seats=2)
+    api_module._cleanup_idle(now=later)
+    assert table_id in api_module.TABLES
+    assert stale_id not in api_module.TABLES
+    assert seated in api_module.GUESTS
+    assert loose not in api_module.GUESTS

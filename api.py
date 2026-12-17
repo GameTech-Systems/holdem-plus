@@ -37,10 +37,12 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+import demo_limits
 from analytics import AnalyticsLog, build_hand_record, simulate_standard_holdem_baseline
 from betting_state_machine import ActionType, BETTING_STREETS, IllegalActionError
 from demo_showcase import build_demo_script, serialize_demo_script
@@ -69,6 +71,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def _rate_limit(request: Request, call_next):
+    bucket = demo_limits.bucket_for(request.method, request.url.path)
+    if bucket is not None:
+        client = demo_limits.client_key(request.headers, request.client.host if request.client else None)
+        retry_after = RATE_LIMITER.check(client, bucket)
+        if retry_after is not None:
+            return JSONResponse(
+                {"detail": "Too many requests to the demo. Please wait a moment and try again."},
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )
+    return await call_next(request)
 
 
 # ---------------------------------------------------------------------------
@@ -167,10 +184,34 @@ class TableSession:
     # resets or repeats even once older entries have aged out.
     hand_history: List[HandHistoryEntry] = field(default_factory=list)
     hands_completed: int = 0
+    # Last time anyone read or changed this table (REST or WebSocket);
+    # tables idle longer than demo_limits.TABLE_IDLE_SECONDS are removed.
+    last_activity: float = field(default_factory=time.time)
 
 
 GUESTS: Dict[str, str] = {}          # player_id -> display_name
+GUEST_CREATED: Dict[str, float] = {}  # player_id -> time.time() at creation
 TABLES: Dict[str, TableSession] = {}  # table_id -> TableSession
+STARTED_AT = time.time()
+RATE_LIMITER = demo_limits.RateLimiter()
+
+
+def _cleanup_idle(now: Optional[float] = None) -> None:
+    """
+    Removes tables nobody has touched for TABLE_IDLE_SECONDS (and that
+    have no open WebSocket), then guest ids older than GUEST_IDLE_SECONDS
+    that are not seated at any remaining table. Called when a guest or a
+    table is created, so the demo needs no background thread.
+    """
+    now = time.time() if now is None else now
+    for tid in [tid for tid, t in TABLES.items()
+                if not t.connections and now - t.last_activity > demo_limits.TABLE_IDLE_SECONDS]:
+        del TABLES[tid]
+    seated = {pid for t in TABLES.values() for pid in t.player_ids}
+    for pid in [pid for pid, created in GUEST_CREATED.items()
+                if pid not in seated and now - created > demo_limits.GUEST_IDLE_SECONDS]:
+        GUEST_CREATED.pop(pid, None)
+        GUESTS.pop(pid, None)
 
 # Cached once per process: an empirical standard-Hold'em (best-5-of-7)
 # hand-category baseline, computed via this same codebase's evaluator
@@ -207,6 +248,7 @@ def _get_table(table_id: str) -> TableSession:
     session = TABLES.get(table_id)
     if session is None:
         raise HTTPException(404, f"No such table: {table_id}")
+    session.last_activity = time.time()
     return session
 
 
@@ -647,14 +689,23 @@ def _serialize_state(session: TableSession, viewer_player_id: Optional[str]) -> 
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "uptime_seconds": int(time.time() - STARTED_AT),
+        "open_tables": len(TABLES),
+        "max_open_tables": demo_limits.MAX_OPEN_TABLES,
+    }
 
 
 @app.post("/guest")
 def create_guest(payload: GuestCreateRequest) -> dict:
+    _cleanup_idle()
+    if len(GUESTS) >= demo_limits.MAX_GUESTS:
+        raise HTTPException(503, "The demo has too many guests right now. Please try again later.")
     player_id = uuid.uuid4().hex[:12]
     display_name = _clean_display_name(payload.display_name) or f"Guest-{player_id[:4]}"
     GUESTS[player_id] = display_name
+    GUEST_CREATED[player_id] = time.time()
     return {"player_id": player_id, "display_name": display_name}
 
 
@@ -662,6 +713,16 @@ def create_guest(payload: GuestCreateRequest) -> dict:
 def create_table(payload: CreateTableRequest) -> dict:
     if payload.max_seats < 2:
         raise HTTPException(400, "max_seats must be at least 2")
+    if payload.max_seats > demo_limits.MAX_SEATS:
+        raise HTTPException(400, f"max_seats can be at most {demo_limits.MAX_SEATS}")
+    if not demo_limits.MIN_STARTING_STACK <= payload.starting_stack <= demo_limits.MAX_STARTING_STACK:
+        raise HTTPException(
+            400,
+            f"starting_stack must be between {demo_limits.MIN_STARTING_STACK} and {demo_limits.MAX_STARTING_STACK}",
+        )
+    _cleanup_idle()
+    if len(TABLES) >= demo_limits.MAX_OPEN_TABLES:
+        raise HTTPException(503, "The demo has as many tables open as it can hold. Please try again later.")
     table_id = uuid.uuid4().hex[:8]
     TABLES[table_id] = TableSession(
         table_id=table_id,
@@ -876,11 +937,13 @@ async def table_websocket(websocket: WebSocket, table_id: str, player_id: Option
         return
 
     session.connections[websocket] = player_id
+    session.last_activity = time.time()
     await websocket.send_json({"type": "state", **_serialize_state(session, player_id)})
 
     try:
         while True:
             msg = await websocket.receive_json()
+            session.last_activity = time.time()
             await _handle_ws_message(session, player_id, msg)
     except WebSocketDisconnect:
         pass

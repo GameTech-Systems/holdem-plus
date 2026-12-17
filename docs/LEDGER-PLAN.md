@@ -7,7 +7,7 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [x] S1 Automated browser pass of the live demo and Strategy Guide (Sonnet · medium)
 - [ ] S2 Your click-through on a real phone and laptop (owner)
 - [x] S3 Fix what the browser passes found, and finish hand history (Sonnet · high)
-- [ ] S4 Protect the public demo: limits, cleanup and a warm start (Sonnet · high)
+- [x] S4 Protect the public demo: limits, cleanup and a warm start (Sonnet · high)
 
 ## Phase 1 · Strategy Guide for every table size
 - [ ] S6 Equity simulator for every table size, 2 to 10 players (Opus · high)
