@@ -53,6 +53,12 @@ select:disabled{opacity:.45}
 .c b{font-weight:500;font-size:8.5px}
 .c.heat{color:var(--text)}.c.heat span{opacity:.7}
 .c.na{background:var(--fold);color:var(--foldt)}
+.size{display:flex;align-items:center;gap:.6rem;flex:1 1 260px;font-size:.88rem}
+.size input{flex:1;accent-color:var(--accent);min-width:120px}
+.size output{font-weight:600;min-width:6.5em}
+.ticks{display:flex;justify-content:space-between;font-size:.72rem;color:var(--mut);padding:0 .3rem}
+.shift td,.shift th{text-align:right;white-space:nowrap}.shift td:first-child,.shift th:first-child{text-align:left}
+.shift small{display:block;color:var(--mut);font-size:.75rem}
 .bar{display:inline-block;width:7rem;height:.6rem;border-radius:3px;vertical-align:-1px;margin:0 .4rem;background:linear-gradient(90deg,rgba(205,92,70,.85),var(--fold),rgba(72,168,104,.85))}
 </style>
 </head>
@@ -93,8 +99,9 @@ select:disabled{opacity:.45}
 <p class="note"><b>Read these as raw strength, not profit.</b> Every percentage below is showdown equity against random opponents who never fold. It ranks hands against each other; it does not say what a hand earns once position, stack depth, folding and betting are involved.</p>
 <div class="ctl">
 <select id="view" aria-label="Chart view"><option value="t">Strategy tiers</option><option value="h">Hold’em equity</option><option value="p">Hold’em Plus equity</option><option value="d">Plus minus Hold’em</option><option value="pr">Plus: third card pairs you</option><option value="su">Plus: third card suits you</option><option value="mi">Plus: third card misses</option></select>
-<select id="opp" aria-label="Opponents"><option value="1">Heads-up</option><option value="5">6-handed</option></select>
+<label class="size" for="np">Players <input type="range" id="np" min="2" max="10" step="1" value="2" aria-describedby="npout"><output id="npout" for="np">2 (heads-up)</output></label>
 </div>
+<p class="note" id="loadnote" style="text-align:center">Loading the equity data…</p>
 <div class="scroll"><div class="grid" id="grid" role="img" aria-label="13 by 13 starting hand chart. Pairs on the diagonal, suited hands above it, offsuit hands below. The same data is in the table below the chart."></div></div>
 <div class="legend" id="legend"></div>
 <p class="note" id="viewnote" style="text-align:center"></p>
@@ -108,7 +115,7 @@ select:disabled{opacity:.45}
 <tr><td>Playable</td><td>Fold</td><td>Raise</td><td>Raise</td><td>Defend against small raises</td></tr>
 <tr><td>Speculative</td><td>Fold</td><td>Fold</td><td>Raise if folded to you; call cheap</td><td>Defend cheaply</td></tr>
 </table></div>
-<p class="note">What the extra card does: it pulls every hand toward average. Heads-up, AA falls from 85% to 75% while 72o rises from 35% to 40%. Against a full table, premium pairs lose the most (AA 49% to 35% against five hands). The gain follows weakness more than shape: the biggest gainers are the weakest hands (54s +7.7 points heads-up, 52o +7.3), and a suited connector gains only about 0.3 points more than the same connector offsuit. Big offsuit hands lose (A9o: 61% to 54%).</p>
+<p class="note">What the extra card does: it pulls every hand toward average. Heads-up, AA falls from 85% to 75% while 72o rises from 35% to 40%. Against five hands, premium pairs lose the most (AA 49% to 35%); move the Players slider to see every table size, and the next section for what changes at short-handed and full-ring tables. The gain follows weakness more than shape: the biggest gainers are the weakest hands (54s +7.7 points heads-up, 52o +7.3), and a suited connector gains only about 0.3 points more than the same connector offsuit. Big offsuit hands lose (A9o: 61% to 54%).</p>
 <h3 style="margin-top:1.1rem">Opening ranges by seat (6-handed, folded to you): provisional</h3>
 <div class="scroll"><table>
 <tr><th>Seat</th><th>Open with</th></tr>
@@ -132,8 +139,8 @@ select:disabled{opacity:.45}
 <tr><td>Anything</td><td>…misses completely</td><td>—</td><td>You hold your 2-card hand plus a blocker. Check or fold to pressure with no pair or draw.</td></tr>
 </table></div>
 <h3 style="margin-top:1.1rem">Equity of common three-card hands</h3>
-<p class="note">All-in before the flop, if you held exactly these three cards against random opponents who also hold three. Read it as raw strength of the shape (± is one standard error). Fair share is 50% heads-up and 16.7% against five hands.</p>
-<div class="scroll"><table id="shapes"><tr><th>Three-card shape</th><th>Example</th><th>Heads-up</th><th>6-handed</th></tr></table></div>
+<p class="note">All-in before the flop, if you held exactly these three cards against random opponents who also hold three. Read it as raw strength of the shape; hover a number for its standard error. Fair share is 100 ÷ players: 50% heads-up, 16.7% at 6 players, 10% at 10.</p>
+<div class="scroll"><table id="shapes" class="shift"><tr><th>Three-card shape</th><th>Example</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10 players</th></tr></table></div>
 <h3 style="margin-top:1.1rem">Three-card hand tiers (after you see the flop)</h3>
 <p class="note">Tiers are judgment, not simulation output, and they depend on the board: a flush that is strong on a dry board can be weak when the board is paired or has four to a straight. Re-rate your hand against the actual board on every street.</p>
 <div class="scroll"><table>
@@ -145,6 +152,54 @@ select:disabled{opacity:.45}
 <tr><td>Air</td><td>No pair, no draw</td><td>Give up unless you hold a clear bluffing story.</td></tr>
 </table></div>
 </div>
+</section>
+
+<section id="sizes">
+<h2>Short-handed and full-ring tables</h2>
+<p class="note"><b>Same caution as above: raw strength, not profit.</b> These comparisons are all-in equity against random hands that never fold, simulated at every table size from 2 to 10 players. Use them to see which hands gain or lose as seats fill; the ranges at the end are provisional rule-of-thumb guidance.</p>
+<h3>How hand values shift as players are added</h3>
+<div class="scroll"><table id="shift" class="shift"></table></div>
+<p class="note">Each cell is Hold’em Plus equity in %, with Plus minus Hold’em below it in points. Fair share falls from 50% heads-up to 10% at 10 players, so compare a hand with the fair-share row, not with its own heads-up number.</p>
+<ul>
+<li><b>Big pairs pay the most for the plus card at short-handed tables.</b> AA gives up 15.8 points to Hold’em at 4 players, against 10.1 heads-up and 8.4 at 10 players. It is still the best starting hand at every size.</li>
+<li><b>Small and middle pairs become Plus winners at a full table.</b> At 9 and 10 players every pair from 22 to 99 does better in Plus than in Hold’em, and 22 gains more than any other hand at 5 players (+3.4). The plus card is one more chance at a set, and sets win multiway pots.</li>
+<li><b>Big offsuit cards lose at every size, and do not grow with the field.</b> AKo is 7.2 points worse in Plus at 6 players and 5.0 worse at 10. Paired and suited hands are worth more and more times fair share as players are added; AKo stays between 1.21 and 1.24 times fair share from 3 players to 10.</li>
+<li><b>Suited connectors gain most heads-up and lose that edge as seats fill.</b> 54s is 7.7 points better than in Hold’em heads-up, 2.1 at 6 players and level at 10 (−0.3). Suited big cards hold up best of the unpaired hands: JTs grows from 1.15 times fair share heads-up to 1.53 at 10 players.</li>
+</ul>
+<div class="cols">
+<div>
+<h3>Short-handed: 3 to 5 players</h3>
+<ul>
+<li>The blinds come round every 3 to 5 hands, so waiting for premiums costs more than at a full table. Open wider from every seat (rows with 2 to 4 players behind, below).</li>
+<li>Raise big pairs, but expect less from them all-in: three-handed, AA is 58.8% in Plus against 73.6% in Hold’em.</li>
+<li>Pairs below 55 are not raising hands here. Against one hand they are close to fair share in Plus (44: 52.5%, 22: 47.4% heads-up), so call cheaply for set value or fold.</li>
+<li>Big offsuit hands (AQo, KQo, AJo) still open from late seats, but they lose more to the plus card than any unpaired suited hand. Prefer raising to calling with them, and give up when the flop and your plus card miss.</li>
+</ul>
+</div>
+<div>
+<h3>Full ring: 7 to 10 players</h3>
+<ul>
+<li>Early seats: open about 5 to 7% of hands, mostly pairs and suited big cards (77+, ATs+, KQs under the gun at 10 players).</li>
+<li>AKo is not an early-seat open by this rule: in Plus it falls outside the top 45 hands at 9 and 10 players. AJo and KQo are outside the top 60, so fold them early.</li>
+<li>Pairs and suited hands are the hands you want in multiway pots. Small pairs gain here, but only call with them when several players are already in and stacks are deep.</li>
+<li>More players see the plus card, so the winning hand is stronger. Second-best flushes and straights lose more often than six-handed.</li>
+</ul>
+</div>
+</div>
+<h3 style="margin-top:1.1rem">Opening ranges for any table size (folded to you): provisional</h3>
+<div class="scroll"><table id="openall">
+<tr><th>Players behind you</th><th>Seat</th><th>Open with</th><th>Share of hands</th></tr>
+<tr><td>9</td><td>Under the gun at 10 players</td><td>77+, ATs+, KQs</td><td>5%</td></tr>
+<tr><td>8</td><td>Under the gun at 9 (one seat later at 10)</td><td>77+, ATs+, KTs+</td><td>6%</td></tr>
+<tr><td>7</td><td>Under the gun at 8 (one seat later at 9, two at 10)</td><td>77+, ATs+, KTs+, JTs</td><td>6%</td></tr>
+<tr><td>6</td><td>Under the gun at 7 (and the seat with 6 behind at 8 to 10)</td><td>77+, ATs+, KTs+, QTs+, JTs</td><td>7%</td></tr>
+<tr><td>5</td><td>Under the gun at 6; lojack at 7 or more</td><td>77+, A8s+, KTs+, QTs+, JTs</td><td>7%</td></tr>
+<tr><td>4</td><td>Hijack; under the gun at 5</td><td>55+, A4s+, K9s+, Q9s+, J9s+, T8s+, AQo+, KQo</td><td>14%</td></tr>
+<tr><td>3</td><td>Cutoff; under the gun at 4</td><td>55+, A3s+, K9s+, Q9s+, J9s+, T8s+, ATo+, KJo+, QJo, JTo</td><td>18%</td></tr>
+<tr><td>2</td><td>Button; under the gun at 3</td><td>55+, A2s+, K5s+, Q8s+, J8s+, T7s+, 98s, A9o+, KTo+, QTo+, JTo</td><td>24%</td></tr>
+<tr><td>1</td><td>Small blind</td><td colspan="2">Raise the button range above. Fold the rest rather than limping.</td></tr>
+</table></div>
+<p class="note">How these are built (<code>sim/opening_ranges.py</code>): every hand is scored by the average of two all-in tests, each as a multiple of fair share. The tests are Plus equity against one random hand (the usual pot after a raise) and against every player still to act (the field you must get past). The best-scoring hands are opened up to the share in the last column. With 5, 4, 3 and 2 players behind, that share matches the 6-handed table above, and each extra player behind takes off half a point. A later seat opens everything an earlier seat opens. The rows differ from the 6-handed table in two ways. AKo drops out of the early seats, because big offsuit cards lose the most when several opponents see a plus card. Pairs below 55 never make the cut, because this all-in test cannot see their set value in deep-stacked pots. Position, stack depth, raise size and how opponents play are not modelled, so test these before you trust them.</p>
 </section>
 
 <section>
@@ -189,10 +244,9 @@ select:disabled{opacity:.45}
 
 <p class="cta">Ready to try it? <a href="index.html">Sit down at a play-money table</a>, or watch the two scripted showcase hands (the extra card, and Rabbit Runner) from the “Watch the demo” button on that page.</p>
 
-<footer>Every number here is reproducible: <a href="https://github.com/GameTech-Systems/holdem-plus/tree/main/sim" style="color:var(--accent)">simulation code, workflow and replication notes on GitHub</a>. Equities are Monte Carlo results against random opponents who never fold, with ties split: 300,000 deals per starting hand heads-up and 150,000 against five hands. The standard error of any one estimate is at most 0.09 points heads-up and 0.13 six-handed (hover a cell for its own), and a 95% margin is about twice that. Hold’em and Plus are scored on the same deals, which cuts the noise in their difference by roughly 30% but does not remove it; hover a cell for the difference and its standard error. Equity against random hands is raw strength, not expected profit against real opponents who fold, so use it to rank hands, not to size bets. All-in EV per chip staked is players × equity − 1, which assumes equal stacks all in, no rake and nobody folding. Tiers and ranges are rule-of-thumb guidance informed by these numbers, not solver output. The odds on the three-card tab are exact, from a full enumeration of flops and plus cards (<code>sim/third_card_odds.py</code>).</footer>
+<footer>Every number here is reproducible: <a href="https://github.com/GameTech-Systems/holdem-plus/tree/main/sim" style="color:var(--accent)">simulation code, workflow and replication notes on GitHub</a>. Equities are Monte Carlo results against random opponents who never fold, with ties split: 300,000 deals per starting hand heads-up and 150,000 at every table size from 3 to 10 players. The standard error of any one estimate is at most 0.09 points heads-up and 0.13 at the larger tables (hover a cell for its own), and a 95% margin is about twice that. Hold’em and Plus are scored on the same deals, which cuts the noise in their difference by roughly 30% but does not remove it; hover a cell for the difference and its standard error. Equity against random hands is raw strength, not expected profit against real opponents who fold, so use it to rank hands, not to size bets. All-in EV per chip staked is players × equity − 1, which assumes equal stacks all in, no rake and nobody folding. Tiers and ranges are rule-of-thumb guidance informed by these numbers, not solver output. The odds on the three-card tab are exact, from a full enumeration of flops and plus cards (<code>sim/third_card_odds.py</code>).</footer>
 </div>
 <script>
-const D={hu:{h:[85.2,67.1,66.2,65.3,64.6,62.8,62.1,61.0,59.8,59.9,59.2,58.3,57.4,65.2,82.4,63.4,62.7,62.0,60.0,58.3,57.6,56.4,55.8,54.9,54.1,53.1,64.4,61.4,79.9,60.2,59.4,57.7,55.9,54.3,53.7,52.6,51.8,50.9,50.2,63.3,60.6,58.0,77.4,57.4,55.6,53.9,52.4,50.6,49.8,49.0,48.2,47.4,62.8,59.8,57.3,55.3,75.0,54.2,52.3,50.7,49.0,47.1,46.5,45.6,44.9,60.8,58.1,55.4,53.1,51.7,72.0,50.8,49.2,47.4,45.7,43.8,43.3,42.5,59.7,56.1,53.5,51.5,49.8,48.1,69.1,47.9,46.3,44.7,42.6,40.8,40.2,58.8,55.1,51.7,49.7,47.8,46.2,45.1,66.2,45.1,43.5,41.8,40.0,38.2,57.6,54.2,51.0,47.7,45.9,44.4,43.4,42.1,63.1,43.0,41.4,39.6,37.7,57.8,53.2,50.1,47.1,44.3,42.9,41.5,40.5,39.9,60.3,41.3,39.5,37.9,56.7,52.3,49.1,46.2,43.6,40.7,39.5,38.5,37.9,38.2,56.9,38.6,36.8,55.8,51.4,48.2,45.4,42.5,40.1,37.5,36.4,36.1,36.2,35.1,53.6,36.1,54.8,50.4,47.4,44.3,41.8,39.0,36.8,34.6,34.1,34.3,33.2,32.3,50.3],p:[75.1,60.3,59.8,59.4,59.0,57.1,57.1,56.4,55.2,56.1,55.1,54.2,53.3,57.6,72.2,58.7,58.4,58.0,56.0,54.8,54.4,53.7,53.5,52.4,51.4,50.4,57.0,56.0,70.2,57.9,57.5,55.7,54.0,52.7,52.8,52.1,51.2,50.4,49.3,56.4,55.6,55.0,68.3,57.4,55.4,53.9,52.8,51.1,51.2,50.1,49.2,48.3,56.2,54.9,54.6,54.6,66.5,55.6,54.1,52.7,51.4,50.0,49.5,48.4,47.6,54.1,53.0,52.5,52.2,52.7,63.9,53.9,52.4,50.9,49.7,47.9,47.3,46.4,53.6,51.5,50.8,50.7,51.1,50.7,61.5,52.6,51.1,49.7,47.9,45.9,45.4,53.0,51.1,49.4,49.3,49.5,49.0,49.4,59.3,51.0,49.7,48.0,46.2,44.3,52.2,50.6,49.3,47.7,47.8,47.6,47.9,47.8,57.1,50.1,48.3,46.4,44.4,53.0,50.0,48.8,47.8,46.5,46.4,46.4,46.5,46.9,55.3,49.0,47.2,45.4,51.7,49.0,47.6,46.6,45.9,44.2,44.2,44.5,44.8,45.5,52.5,46.2,44.1,50.8,48.1,46.7,45.6,44.7,43.7,42.2,42.2,42.8,43.5,42.4,50.0,43.2,49.4,46.8,45.6,44.5,43.9,42.4,41.6,40.3,40.5,41.6,40.4,39.1,47.4],pr:[90.7,74.3,73.9,72.9,72.6,70.9,69.8,68.2,67.1,67.1,65.9,64.2,62.8,73.7,90.4,72.0,71.6,71.0,68.7,67.6,66.3,65.7,64.7,63.0,61.5,59.8,73.1,71.4,90.2,70.5,70.0,67.8,66.2,64.6,64.2,62.5,61.5,60.3,58.7,71.4,70.5,69.8,91.1,68.8,67.2,65.1,64.1,62.3,61.7,59.8,58.0,57.2,71.5,69.8,69.0,67.7,90.2,65.7,64.7,62.9,61.6,59.9,58.5,57.5,55.9,69.1,68.2,67.0,65.6,65.5,89.4,63.4,61.4,60.1,58.7,56.5,55.2,54.3,68.7,66.5,65.4,64.6,63.2,62.2,88.4,60.3,58.9,57.6,55.1,53.7,52.3,67.0,65.4,63.8,62.7,61.7,60.5,59.8,88.1,57.7,56.5,54.3,52.3,50.7,66.4,64.2,62.2,61.4,60.3,58.6,57.7,56.8,87.4,55.5,53.8,52.0,49.2,65.5,63.3,61.5,59.9,58.3,57.4,56.0,55.2,54.2,86.5,53.4,51.0,49.1,64.0,61.4,59.9,58.4,57.4,54.8,53.9,53.3,52.1,51.3,85.1,49.8,46.9,62.7,60.5,58.6,57.4,55.7,54.1,51.6,51.0,49.7,49.1,47.7,84.2,46.0,61.3,58.9,57.3,55.5,53.8,51.7,50.6,48.3,48.1,46.9,45.3,43.9,83.1],su:[null,64.6,63.8,63.4,63.3,61.7,61.9,61.1,60.3,61.4,60.5,59.6,58.9,null,null,63.1,62.9,62.5,60.8,59.9,59.3,59.0,59.1,57.8,57.6,56.8,null,null,null,62.5,62.4,60.8,59.2,58.0,58.4,57.8,56.8,56.9,55.6,null,null,null,null,62.0,60.5,59.4,58.6,56.7,57.3,56.3,55.8,55.3,null,null,null,null,null,60.8,59.5,58.4,57.3,56.6,56.0,55.3,54.4,null,null,null,null,null,null,59.6,58.3,57.5,56.4,54.6,54.5,53.4,null,null,null,null,null,null,null,58.6,57.6,56.3,54.9,53.1,53.0,null,null,null,null,null,null,null,null,57.2,56.5,55.1,53.8,52.1,null,null,null,null,null,null,null,null,null,57.1,55.3,54.1,52.4,null,null,null,null,null,null,null,null,null,null,55.9,54.8,53.3,null,null,null,null,null,null,null,null,null,null,null,54.2,52.3,null,null,null,null,null,null,null,null,null,null,null,null,51.7,null,null,null,null,null,null,null,null,null,null,null,null,null],mi:[74.5,56.4,56.0,55.5,55.2,53.1,53.2,52.7,51.4,52.3,51.4,50.6,49.7,55.5,71.4,54.8,54.5,54.1,52.0,50.8,50.5,49.8,49.7,48.6,47.4,46.6,54.8,53.8,69.3,54.0,53.6,51.7,50.0,48.7,48.8,48.2,47.5,46.5,45.6,54.3,53.5,53.0,67.3,53.8,51.6,50.1,48.8,47.2,47.2,46.2,45.4,44.4,54.1,52.9,52.7,52.8,65.5,52.1,50.3,49.0,47.6,46.0,45.7,44.5,43.8,52.0,50.9,50.5,50.3,51.0,62.8,50.2,48.8,47.1,45.9,44.1,43.5,42.7,51.5,49.4,48.8,48.8,49.5,49.1,60.4,49.1,47.6,46.1,44.2,42.1,41.7,51.1,49.2,47.4,47.5,47.8,47.4,47.9,58.2,47.8,46.2,44.6,42.5,40.5,50.2,48.8,47.5,45.8,46.1,46.1,46.5,46.5,55.8,46.7,44.9,42.8,40.8,51.3,48.2,47.1,46.1,44.9,44.9,45.1,45.3,45.9,54.0,45.8,44.0,42.1,50.0,47.3,46.0,45.0,44.4,42.7,42.9,43.3,43.8,44.7,51.1,42.9,40.8,49.2,46.3,45.1,44.0,43.3,42.3,40.9,41.0,41.8,42.7,41.6,48.6,39.9,47.8,45.1,44.0,43.0,42.6,41.1,40.4,39.2,39.4,40.8,39.7,38.4,45.9]},six:{h:[49.2,31.1,29.4,27.6,26.7,24.0,23.4,22.4,21.5,22.1,21.6,21.2,20.6,27.6,42.9,28.3,26.9,25.7,23.5,21.5,20.5,20.1,19.2,18.8,18.6,18.2,25.8,25.1,37.8,26.4,25.4,22.7,20.6,19.2,18.7,18.0,17.6,17.3,16.7,24.1,23.3,23.0,33.4,24.8,22.3,20.4,18.8,17.5,16.7,16.5,16.0,15.7,23.1,22.1,21.6,21.6,30.1,22.5,20.6,18.7,17.3,15.9,15.6,15.3,15.0,20.2,19.3,18.9,18.9,18.9,26.8,20.2,18.8,17.3,15.9,14.5,14.3,13.9,19.3,17.4,16.8,16.6,16.9,16.8,24.0,18.9,17.8,16.3,14.8,13.6,13.4,18.2,16.5,15.0,14.9,15.1,15.3,15.3,21.9,17.9,16.9,15.3,14.1,12.8,17.3,15.9,14.4,13.2,13.5,13.4,13.9,14.1,20.0,17.1,15.7,14.4,13.3,18.1,15.3,13.9,12.9,11.9,12.0,12.3,12.7,13.2,18.5,16.5,15.3,13.9,17.5,14.8,13.5,12.3,11.4,10.6,10.7,11.4,11.9,12.7,17.0,14.8,13.5,17.0,14.3,12.9,12.0,10.9,10.2,9.5,9.8,10.6,11.3,10.7,16.2,13.0,16.3,13.8,12.6,11.4,10.7,9.7,9.1,8.6,9.3,10.0,9.6,8.9,15.4],p:[34.6,24.7,24.4,23.5,23.6,21.7,21.7,21.4,21.0,21.7,21.2,20.8,20.3,20.7,30.9,23.6,23.4,23.2,21.5,20.3,20.1,20.0,19.8,19.3,19.0,18.7,19.9,19.9,28.9,23.4,23.4,21.2,20.0,19.2,19.3,19.0,18.7,18.3,17.8,19.5,19.2,19.8,27.0,23.5,21.4,20.3,19.3,18.5,18.2,18.1,17.7,17.4,19.3,19.0,19.4,19.9,26.0,22.0,20.8,19.6,18.6,17.8,17.6,17.2,16.8,17.2,16.7,17.1,17.7,18.2,24.3,20.6,19.6,18.7,17.8,16.5,16.6,16.0,16.9,15.9,15.6,16.1,17.0,16.8,22.9,19.8,19.1,18.1,17.0,15.9,15.8,16.6,15.5,14.7,15.2,15.8,16.1,16.3,22.2,19.3,18.6,17.3,16.3,15.2,16.1,15.4,14.7,14.3,14.5,14.7,15.1,15.6,21.3,19.0,17.7,16.7,15.7,16.9,15.2,14.6,14.1,13.6,13.7,14.1,14.6,14.9,20.8,18.5,17.5,16.3,16.5,14.7,14.2,13.8,13.4,12.5,12.9,13.3,13.9,14.8,19.6,16.9,15.9,16.0,14.4,13.8,13.3,13.1,12.3,11.8,12.2,12.7,13.6,13.0,18.7,15.2,15.5,13.9,13.5,13.0,12.7,11.8,11.5,11.1,11.5,12.4,12.0,11.3,18.2]},sh:[["Trips","7s7h7d",87.8,58.5,0.059,0.127],["Aces + king","AsAhKd",73.7,32.6,0.08,0.121],["Nines + ace kicker","9s9hAd",64.3,23.1,0.087,0.108],["Nines + low kicker","9s9h4d",59.3,18.3,0.089,0.099],["Fives + junk","5s5h9d",52.9,16.8,0.09,0.096],["Ace-high, three suited","As9s4s",59.3,27.9,0.089,0.115],["King-queen-jack, three suited","KsQsJs",67.7,35.5,0.085,0.122],["9-8-7, three suited","9s8s7s",62.3,31.2,0.087,0.118],["J-10-9, rainbow","JsTh9d",57.4,22.7,0.089,0.106],["Ace-king suited + low off","AsKs4d",54.7,19.0,0.09,0.1],["Ace-king-queen, rainbow","AsKhQd",59.2,21.9,0.089,0.105],["Ace + two low, rainbow","As8h3d",46.2,11.1,0.09,0.079],["Jack-10 suited + low off","JsTs4d",48.5,15.7,0.09,0.092],["Rainbow junk","9s5h2d",36.5,8.9,0.086,0.071]],se:{hu:{h:[0.064,0.085,0.086,0.086,0.086,0.087,0.087,0.088,0.088,0.088,0.088,0.088,0.089,0.086,0.069,0.087,0.087,0.088,0.088,0.089,0.089,0.089,0.089,0.089,0.089,0.089,0.087,0.088,0.073,0.088,0.088,0.089,0.089,0.089,0.089,0.089,0.089,0.089,0.089,0.087,0.088,0.089,0.076,0.089,0.089,0.089,0.089,0.089,0.089,0.089,0.089,0.089,0.087,0.088,0.089,0.089,0.079,0.089,0.09,0.089,0.089,0.089,0.089,0.089,0.089,0.088,0.089,0.089,0.09,0.09,0.082,0.09,0.089,0.089,0.089,0.088,0.088,0.088,0.088,0.089,0.09,0.09,0.09,0.089,0.084,0.089,0.089,0.088,0.088,0.087,0.087,0.088,0.089,0.09,0.089,0.089,0.089,0.089,0.086,0.088,0.088,0.087,0.087,0.086,0.089,0.089,0.089,0.089,0.089,0.088,0.088,0.088,0.088,0.088,0.087,0.087,0.086,0.088,0.089,0.089,0.089,0.088,0.088,0.087,0.087,0.087,0.089,0.087,0.086,0.086,0.089,0.089,0.089,0.089,0.088,0.087,0.087,0.086,0.086,0.086,0.09,0.086,0.085,0.089,0.089,0.089,0.089,0.088,0.087,0.086,0.085,0.085,0.085,0.084,0.09,0.085,0.089,0.089,0.089,0.089,0.088,0.087,0.085,0.084,0.084,0.084,0.083,0.082,0.09],p:[0.079,0.089,0.089,0.089,0.089,0.089,0.089,0.09,0.09,0.09,0.09,0.09,0.09,0.089,0.081,0.089,0.089,0.089,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.083,0.089,0.089,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.085,0.089,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.086,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.087,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.088,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.089,0.09,0.09,0.09,0.09,0.089,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.089,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.09,0.089,0.089,0.089,0.089,0.089,0.091,0.09,0.089,0.09,0.09,0.09,0.09,0.089,0.089,0.089,0.089,0.089,0.089,0.089,0.091,0.089,0.09,0.09,0.09,0.089,0.089,0.089,0.089,0.088,0.088,0.089,0.088,0.088,0.09],d:[0.069,0.082,0.082,0.083,0.084,0.085,0.085,0.085,0.085,0.085,0.085,0.086,0.086,0.083,0.071,0.083,0.084,0.085,0.086,0.087,0.087,0.087,0.087,0.087,0.087,0.087,0.084,0.084,0.073,0.085,0.086,0.087,0.087,0.088,0.088,0.088,0.088,0.088,0.088,0.084,0.085,0.086,0.075,0.086,0.087,0.088,0.088,0.089,0.089,0.089,0.089,0.088,0.085,0.086,0.087,0.087,0.077,0.087,0.088,0.089,0.089,0.09,0.089,0.089,0.089,0.086,0.087,0.087,0.088,0.088,0.078,0.088,0.088,0.089,0.089,0.089,0.089,0.089,0.086,0.087,0.088,0.089,0.089,0.088,0.08,0.088,0.089,0.089,0.089,0.088,0.088,0.087,0.088,0.089,0.089,0.089,0.089,0.088,0.082,0.088,0.088,0.088,0.088,0.088,0.086,0.088,0.089,0.09,0.09,0.089,0.089,0.088,0.083,0.088,0.088,0.088,0.088,0.086,0.088,0.089,0.09,0.09,0.09,0.089,0.089,0.088,0.085,0.088,0.088,0.087,0.086,0.088,0.089,0.09,0.09,0.089,0.089,0.088,0.088,0.088,0.086,0.087,0.087,0.087,0.088,0.088,0.089,0.09,0.09,0.089,0.088,0.088,0.088,0.087,0.087,0.087,0.087,0.088,0.089,0.089,0.09,0.089,0.089,0.088,0.087,0.088,0.087,0.086,0.088]},six:{h:[0.129,0.118,0.116,0.114,0.112,0.108,0.107,0.105,0.103,0.104,0.104,0.103,0.102,0.114,0.127,0.115,0.113,0.111,0.107,0.104,0.102,0.101,0.099,0.098,0.098,0.097,0.111,0.11,0.125,0.112,0.111,0.106,0.102,0.099,0.098,0.097,0.096,0.095,0.094,0.108,0.107,0.107,0.121,0.11,0.105,0.102,0.099,0.096,0.094,0.093,0.092,0.092,0.107,0.105,0.104,0.104,0.118,0.106,0.102,0.098,0.095,0.092,0.091,0.091,0.09,0.101,0.1,0.099,0.099,0.099,0.114,0.102,0.099,0.095,0.092,0.089,0.088,0.087,0.099,0.095,0.094,0.094,0.094,0.094,0.11,0.099,0.097,0.093,0.09,0.086,0.086,0.097,0.093,0.09,0.089,0.09,0.09,0.091,0.106,0.097,0.095,0.091,0.088,0.084,0.095,0.092,0.088,0.085,0.085,0.085,0.087,0.088,0.103,0.095,0.092,0.089,0.086,0.096,0.09,0.086,0.083,0.081,0.081,0.082,0.084,0.085,0.1,0.094,0.091,0.088,0.095,0.089,0.085,0.082,0.079,0.077,0.077,0.08,0.081,0.084,0.096,0.09,0.087,0.094,0.088,0.084,0.081,0.078,0.075,0.073,0.075,0.077,0.08,0.078,0.095,0.085,0.092,0.086,0.083,0.079,0.077,0.074,0.072,0.07,0.073,0.075,0.074,0.072,0.093],p:[0.122,0.11,0.109,0.108,0.108,0.105,0.105,0.104,0.103,0.105,0.104,0.103,0.103,0.103,0.119,0.108,0.108,0.107,0.105,0.102,0.102,0.102,0.101,0.1,0.1,0.099,0.101,0.101,0.116,0.108,0.107,0.104,0.102,0.1,0.1,0.1,0.099,0.098,0.097,0.101,0.1,0.101,0.114,0.108,0.104,0.102,0.1,0.098,0.098,0.098,0.097,0.096,0.1,0.099,0.1,0.101,0.112,0.105,0.103,0.101,0.099,0.097,0.096,0.096,0.095,0.095,0.094,0.095,0.097,0.098,0.11,0.103,0.101,0.099,0.097,0.094,0.094,0.093,0.095,0.093,0.092,0.093,0.095,0.095,0.108,0.101,0.1,0.098,0.095,0.093,0.093,0.094,0.091,0.089,0.09,0.092,0.093,0.093,0.106,0.1,0.099,0.096,0.094,0.091,0.093,0.091,0.089,0.088,0.089,0.089,0.09,0.092,0.105,0.099,0.097,0.095,0.093,0.095,0.091,0.089,0.088,0.086,0.087,0.088,0.089,0.09,0.104,0.098,0.096,0.094,0.094,0.089,0.088,0.087,0.086,0.083,0.084,0.086,0.087,0.09,0.102,0.095,0.093,0.093,0.089,0.087,0.086,0.085,0.083,0.081,0.083,0.084,0.086,0.085,0.1,0.091,0.092,0.088,0.087,0.085,0.084,0.081,0.081,0.079,0.081,0.083,0.082,0.08,0.099],d:[0.128,0.115,0.113,0.112,0.112,0.108,0.108,0.106,0.104,0.105,0.104,0.102,0.102,0.112,0.126,0.113,0.112,0.111,0.108,0.105,0.104,0.103,0.103,0.101,0.1,0.099,0.111,0.111,0.123,0.112,0.111,0.108,0.105,0.103,0.102,0.101,0.1,0.099,0.098,0.11,0.108,0.109,0.121,0.112,0.108,0.106,0.103,0.101,0.1,0.099,0.099,0.098,0.109,0.108,0.108,0.108,0.118,0.109,0.106,0.104,0.102,0.099,0.099,0.098,0.097,0.105,0.104,0.104,0.104,0.104,0.114,0.106,0.104,0.101,0.099,0.096,0.097,0.096,0.104,0.102,0.101,0.1,0.101,0.101,0.111,0.104,0.102,0.101,0.098,0.095,0.094,0.103,0.1,0.097,0.098,0.099,0.098,0.098,0.107,0.102,0.101,0.098,0.096,0.093,0.1,0.099,0.097,0.095,0.096,0.095,0.095,0.095,0.104,0.101,0.098,0.096,0.094,0.102,0.098,0.096,0.095,0.093,0.093,0.093,0.093,0.093,0.102,0.1,0.098,0.095,0.1,0.096,0.095,0.093,0.092,0.089,0.09,0.09,0.091,0.092,0.098,0.097,0.094,0.099,0.095,0.093,0.092,0.091,0.089,0.087,0.087,0.088,0.09,0.088,0.094,0.093,0.098,0.093,0.093,0.091,0.089,0.087,0.086,0.084,0.085,0.086,0.085,0.083,0.09]}},meta:{seed:"88172645463325252",hu_trials:300000,six_trials:150000,se_units:"percentage points (1 standard error)"}};
 const R="AKQJT98765432";
 const T={1:"AA KK QQ JJ TT AKs AKo",
 2:"99 88 AQs AJs ATs KQs KJs KTs QJs QTs JTs",
@@ -201,19 +255,23 @@ const T={1:"AA KK QQ JJ TT AKs AKo",
 const tier={};for(const k in T)T[k].split(" ").forEach(h=>tier[h]=k);
 const names=[];
 for(let i=0;i<13;i++)for(let j=0;j<13;j++)names.push(i==j?R[i]+R[j]:i<j?R[i]+R[j]+"s":R[j]+R[i]+"o");
-const NOTE={t:"Strategy tiers, tuned with the equity numbers on the other views.",
+const NOTE={t:"Strategy tiers, tuned with the equity numbers on the other views. They do not change with the Players slider; see the opening ranges for each table size below.",
 h:"Hold’em equity: your share of the pot if everyone is all-in before the flop.",
 p:"Hold’em Plus equity: the same all-in, with a third hole card and best 5 of 8.",
-d:"Plus minus Hold’em in percentage points, scored on the same deals. Green hands gain from the third card; red hands lose. Differences under about 0.2 points (0.3 six-handed) are within sampling noise.",
-pr:"Plus, heads-up, when your third card pairs a hole card (trips for a pair).",
-su:"Plus, heads-up, when your third card matches your suited hole cards (suited hands only).",
-mi:"Plus, heads-up, when your third card neither pairs you nor adds a suit."};
+d:"Plus minus Hold’em in percentage points, scored on the same deals. Green hands gain from the third card; red hands lose. A difference smaller than about twice its standard error (hover a cell) is within sampling noise.",
+pr:"Plus, when your third card pairs a hole card (trips for a pair).",
+su:"Plus, when your third card matches your suited hole cards (suited hands only).",
+mi:"Plus, when your third card neither pairs you nor adds a suit."};
 const $=id=>document.getElementById(id);
-function series(v,six){const a=six?D.six:D.hu;if(v=="d")return a.p.map((x,i)=>+(x-a.h[i]).toFixed(1));return a[v];}
+let DS=null;
+const sizeName=n=>n==2?"heads-up":n+" players";
+function series(v,n){const a=DS[n];if(v=="d")return a.p.map((x,i)=>+(x-a.h[i]).toFixed(1));return a[v];}
 function draw(){
-  const v=$("view").value,flex="hdp".includes(v),six=flex&&$("opp").value=="5",n=six?6:2,fair=100/n;
-  $("opp").disabled=!flex;
-  const a=v=="t"?null:series(v,six),base=v=="d"?0:fair,src=six?D.six:D.hu;
+  if(!DS)return;
+  const v=$("view").value,n=+$("np").value,fair=100/n;
+  $("np").disabled=v=="t";
+  $("npout").textContent=n+(n==2?" (heads-up)":"");
+  const a=v=="t"?null:series(v,n),base=v=="d"?0:fair,src=DS[n],se=src.se;
   let mx=0,mn=0;
   if(a)a.forEach(x=>{if(x!=null){mx=Math.max(mx,x-base);mn=Math.min(mn,x-base);}});
   const g=$("grid");g.innerHTML="";
@@ -229,31 +287,44 @@ function draw(){
         b.textContent=(v=="d"&&x>0?"+":"")+x.toFixed(1);}
       d.appendChild(b);
     }
-    const ev=e=>(n*e/100-1>=0?"+":"")+(n*e/100-1).toFixed(2),se=six?D.se.six:D.se.hu,df=src.p[k]-src.h[k];
-    d.title=h+" ("+(six?"6-handed":"heads-up")+", all-in vs random hands): Hold’em "+src.h[k]+"% ±"+se.h[k].toFixed(2)+" (all-in EV "+ev(src.h[k])+") · Plus "+src.p[k]+"% ±"+se.p[k].toFixed(2)+" (all-in EV "+ev(src.p[k])+") · Plus minus Hold’em "+(df>=0?"+":"")+df.toFixed(1)+" ±"+se.d[k].toFixed(2)+" points (± is one standard error)";
+    const ev=e=>(n*e/100-1>=0?"+":"")+(n*e/100-1).toFixed(2),df=src.p[k]-src.h[k];
+    d.title=h+" ("+sizeName(n)+", all-in vs random hands): Hold’em "+src.h[k]+"% ±"+se.h[k].toFixed(2)+" (all-in EV "+ev(src.h[k])+") · Plus "+src.p[k]+"% ±"+se.p[k].toFixed(2)+" (all-in EV "+ev(src.p[k])+") · Plus minus Hold’em "+(df>=0?"+":"")+df.toFixed(1)+" ±"+se.d[k].toFixed(2)+" points (± is one standard error)";
     g.appendChild(d);
   });
-  $("viewnote").textContent=NOTE[v]+(flex?" Fair share is "+fair.toFixed(1)+"%.":"");
+  $("viewnote").textContent=NOTE[v]+(v=="t"?"":" Table size: "+sizeName(n)+"."+(v=="d"?"":" Fair share is "+fair.toFixed(1)+"%."));
   $("legend").innerHTML=!a?'<span><i class="t1"></i>Premium</span><span><i class="t2"></i>Strong</span><span><i class="t3"></i>Playable</span><span><i class="t4"></i>Speculative</span><span><i class="t0"></i>Fold</span>'
     :'<span>'+(v=="d"?"Loses with the third card":"Below fair share")+'<span class="bar"></span>'+(v=="d"?"Gains":"Above fair share")+'</span>';
 }
 const TN={1:"Premium",2:"Strong",3:"Playable",4:"Speculative"};
 function fillTable(){
-  if(!$("dt").open)return;
-  const six=$("opp").value=="5",a=six?D.six:D.hu,se=six?D.se.six:D.se.hu,pm=(v,s)=>v.toFixed(1)+" ±"+s.toFixed(2);
-  let h="<caption class=\"note\">"+(six?"6-handed (five random opponents)":"Heads-up")+", all-in before the flop against random hands. ± is one standard error, in points.</caption><tr><th>Hand</th><th>Tier</th><th>Hold’em %</th><th>Plus %</th><th>Plus minus Hold’em</th>"+(six?"":"<th>Plus, 3rd card pairs you</th><th>3rd card suits you</th><th>3rd card misses</th>")+"</tr>";
-  names.forEach((n,k)=>{const df=a.p[k]-a.h[k],g=x=>x==null?"–":x.toFixed(1);
-    h+="<tr><td>"+n+"</td><td>"+(TN[tier[n]]||"Fold")+"</td><td>"+pm(a.h[k],se.h[k])+"</td><td>"+pm(a.p[k],se.p[k])+"</td><td>"+(df>=0?"+":"")+df.toFixed(1)+" ±"+se.d[k].toFixed(2)+"</td>"+(six?"":"<td>"+g(D.hu.pr[k])+"</td><td>"+g(D.hu.su[k])+"</td><td>"+g(D.hu.mi[k])+"</td>")+"</tr>";});
+  if(!DS||!$("dt").open)return;
+  const n=+$("np").value,a=DS[n],se=a.se,pm=(v,s)=>v.toFixed(1)+" ±"+s.toFixed(2);
+  let h="<caption class=\"note\">"+(n==2?"Heads-up":n+" players ("+(n-1)+" random opponents)")+", all-in before the flop against random hands. ± is one standard error, in points.</caption><tr><th>Hand</th><th>Tier</th><th>Hold’em %</th><th>Plus %</th><th>Plus minus Hold’em</th><th>Plus, 3rd card pairs you</th><th>3rd card suits you</th><th>3rd card misses</th></tr>";
+  names.forEach((nm,k)=>{const df=a.p[k]-a.h[k],g=x=>x==null?"–":x.toFixed(1);
+    h+="<tr><td>"+nm+"</td><td>"+(TN[tier[nm]]||"Fold")+"</td><td>"+pm(a.h[k],se.h[k])+"</td><td>"+pm(a.p[k],se.p[k])+"</td><td>"+(df>=0?"+":"")+df.toFixed(1)+" ±"+se.d[k].toFixed(2)+"</td><td>"+g(a.pr[k])+"</td><td>"+g(a.su[k])+"</td><td>"+g(a.mi[k])+"</td></tr>";});
   $("datatab").innerHTML=h;
 }
+const SIZES=[2,3,4,5,6,7,8,9,10];
+function fillShapes(){
+  const sym={s:"♠",h:"♥",d:"♦",c:"♣"},st=$("shapes");
+  DS[2].sh.map((r,i)=>i).sort((x,y)=>DS[2].sh[y][2]-DS[2].sh[x][2]).forEach(i=>{
+    const r=DS[2].sh[i],tr=st.insertRow();tr.insertCell().textContent=r[0];
+    tr.insertCell().textContent=r[1].match(/../g).map(c=>c[0].replace("T","10")+sym[c[1]]).join(" ");
+    SIZES.forEach(n=>{const x=DS[n].sh[i],c=tr.insertCell();c.textContent=x[2].toFixed(1);c.title=x[2].toFixed(1)+"% ±"+x[3].toFixed(2)+" at "+sizeName(n);});
+  });
+}
+const SHIFT=["AA","KK","TT","77","22","AKs","AKo","AJo","KQo","JTs","76s","54s","72o"];
+function fillShift(){
+  let h="<caption class=\"note\">Hold’em Plus equity (%) and, below it, Plus minus Hold’em (points), all-in against random hands.</caption><tr><th>Hand</th>"+SIZES.map(n=>"<th>"+(n==10?"10 players":n)+"</th>").join("")+"</tr><tr><td>Fair share</td>"+SIZES.map(n=>"<td>"+(100/n).toFixed(1)+"</td>").join("")+"</tr>";
+  SHIFT.forEach(nm=>{const k=names.indexOf(nm);
+    h+="<tr><td>"+nm+"</td>"+SIZES.map(n=>{const a=DS[n],df=a.p[k]-a.h[k];return "<td title=\""+nm+", "+sizeName(n)+": Hold’em "+a.h[k]+"%, Plus "+a.p[k]+"%\">"+a.p[k].toFixed(1)+"<small>"+(df>=0?"+":"−")+Math.abs(df).toFixed(1)+"</small></td>";}).join("")+"</tr>";});
+  $("shift").innerHTML=h;
+}
 $("dt").addEventListener("toggle",fillTable);
-$("view").onchange=draw;$("opp").onchange=()=>{draw();fillTable();};draw();
-const sym={s:"♠",h:"♥",d:"♦",c:"♣"},st=$("shapes");
-D.sh.slice().sort((x,y)=>y[2]-x[2]).forEach(r=>{
-  const tr=st.insertRow();tr.insertCell().textContent=r[0];
-  tr.insertCell().textContent=r[1].match(/../g).map(c=>c[0].replace("T","10")+sym[c[1]]).join(" ");
-  tr.insertCell().textContent=r[2].toFixed(1)+"% ±"+r[4].toFixed(2);tr.insertCell().textContent=r[3].toFixed(1)+"% ±"+r[5].toFixed(2);
-});
+$("view").onchange=draw;$("np").oninput=()=>{draw();fillTable();};
+fetch("strategy-data.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(j=>{
+  DS=j.sizes;$("loadnote").hidden=true;draw();fillTable();fillShapes();fillShift();
+}).catch(()=>{$("loadnote").textContent="The equity data (strategy-data.json) could not be loaded. Reload the page, or open it from the demo server rather than from a file.";});
 const tabs=document.querySelectorAll("[data-tab]");
 tabs.forEach(b=>b.onclick=()=>{
   tabs.forEach(x=>x.setAttribute("aria-selected",x===b));

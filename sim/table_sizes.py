@@ -1,11 +1,11 @@
 """Equity tables for every table size from 2 to 10 players, and the checks that keep them honest.
 
-    python sim/table_sizes.py run   ./equity [--out sim/results/table_sizes.json] [--seed S] [--jobs N]
-    python sim/table_sizes.py check sim/results/table_sizes.json [--results results.json]
+    python sim/table_sizes.py run   ./equity [--out static/strategy-data.json] [--seed S] [--jobs N]
+    python sim/table_sizes.py check static/strategy-data.json [--results results.json]
 
 `run` calls `./equity --players P` once per size (in parallel, one process per size) with the default trial counts
 below and merges the nine outputs into one file. The full run takes about 5 CPU-minutes, so the merged file is
-committed (sim/results/table_sizes.json) and rerun only when the simulator changes; the "Equity simulation"
+committed (static/strategy-data.json) and rerun only when the simulator changes; the "Equity simulation"
 workflow regenerates it on demand and on every simulator change, and fails if the committed file differs.
 
 `check` validates a table-sizes file without rerunning it:
@@ -173,7 +173,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("exe")
-    r.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "results", "table_sizes.json"))
+    r.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static", "strategy-data.json"))
     r.add_argument("--seed", default=DEFAULT_SEED)
     r.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
     c = sub.add_parser("check")

@@ -16,10 +16,10 @@ python sim/cross_check.py ./equity
 python sim/third_card_odds.py               # exact third-card odds quoted on the page
 ./equity > results.json                     # about a minute
 python sim/check_published.py results.json  # does static/strategy.html still match?
-python sim/table_sizes.py check sim/results/table_sizes.json --results results.json
+python sim/table_sizes.py check static/strategy-data.json --results results.json
 bash sim/run_checks.sh sizes                # regenerate 2 to 10 players, compare with the committed file
 ```
-With the default seed and trial counts, `results.json` should match the numbers on the page exactly (same RNG sequence; floating-point summing is deterministic on x86-64), and `check_published.py` verifies that. Use `--hu-trials`, `--six-trials` and `--seed` to rerun with other settings. Arguments are validated: the seed must be a nonzero integer (xorshift never leaves state 0, so a zero seed used to make every deal identical and still print plausible-looking JSON), trial counts must be integers of at least 2, and anything unrecognized is an error. The seed and trial counts used are recorded in `results.json` under `meta`.
+With the default seed and trial counts, the heads-up part of `results.json` should match the page's data exactly (same RNG sequence; floating-point summing is deterministic on x86-64), and `check_published.py` verifies that. Use `--hu-trials`, `--six-trials` and `--seed` to rerun with other settings. Arguments are validated: the seed must be a nonzero integer (xorshift never leaves state 0, so a zero seed used to make every deal identical and still print plausible-looking JSON), trial counts must be integers of at least 2, and anything unrecognized is an error. The seed and trial counts used are recorded in `results.json` under `meta`.
 
 ## What is computed
 
@@ -32,7 +32,7 @@ With the default seed and trial counts, `results.json` should match the numbers 
 
 `./equity --players P [--trials N] [--seed S]` runs one table size: P players, so P−1 random opponents, every starting hand (Hold'em and Plus on the same deals, with SEs and the paired difference), the three third-card buckets, and the 14 three-card shapes. Trials default to 300,000 deals per hand for 2 players and 150,000 for every other size. The deal uses 3×(P−1)+6 of the 50 unseen cards (33 at 10 players), so every size fits in one deck.
 
-`python sim/table_sizes.py run ./equity` runs all nine sizes in parallel (about 5 CPU-minutes, 2 minutes on 4 cores) and writes [`results/table_sizes.json`](results/table_sizes.json). That file is committed, so pages and later work read it instead of rerunning; the Equity simulation workflow regenerates it on every simulator change and fails if the committed copy differs.
+`python sim/table_sizes.py run ./equity` runs all nine sizes in parallel (about 5 CPU-minutes, 2 minutes on 4 cores) and writes [`static/strategy-data.json`](../static/strategy-data.json). That file is committed, so pages and later work read it instead of rerunning; the Equity simulation workflow regenerates it on every simulator change and fails if the committed copy differs.
 
 Every size starts from the same seed. With the default seed and trials, the 2-player table is exactly the heads-up part of the default run (same random stream), and `table_sizes.py check` requires that. The 6-player table is an independent run, so it agrees with the published six-handed numbers only within sampling error.
 
@@ -77,8 +77,12 @@ There are three separate layers, because a correct evaluator says nothing about 
 
 **3. The published numbers**
 - The workflow asserts Texas Hold'em heads-up equities against well-known values (AA 85.2%, KK 82.4%, AKs 67.1%, AKo 65.2%, 72o 34.6%) within 0.5 points.
-- `check_published.py` requires the data embedded in `static/strategy.html` to equal `results.json` for the default seed and trial counts.
+- The Strategy Guide loads every number from `static/strategy-data.json`. `check_published.py` requires its 2-player table to equal the heads-up part of `results.json` for the default seed and trials, checks every figure quoted in the guide's text against the data (18 of them), and requires the opening-range table to match `sim/opening_ranges.py`.
 - Still missing: an exact-enumeration benchmark of full preflop equity (an AA-versus-random enumeration is about 2 billion boards). The all-in equities are therefore validated by the known Hold'em values above, not by an exact Hold'em Plus reference.
+
+## Opening ranges
+
+`sim/opening_ranges.py` derives the guide's opening ranges for any table size from the equity tables, by a stated rule (see its docstring): score each hand by the average of its Plus equity, as a multiple of fair share, against one hand and against every player still to act, then open the best hands up to a share of combinations that tightens with more players behind. It is a rule of thumb, not a solver.
 
 ## Limits
 
@@ -90,4 +94,4 @@ There are three separate layers, because a correct evaluator says nothing about 
 
 `hu.h`, `hu.p`: heads-up equity, Hold'em and Plus. `six.h`, `six.p`: 6-handed. `hu.pr`, `hu.su`, `hu.mi`: Plus heads-up by third-card bucket (`null` where impossible). Each array has 169 values in chart order: row = first rank, column = second rank (A to 2), pairs on the diagonal, suited above it, offsuit below. `sh`: `[name, cards, heads-up, 6-handed, heads-up SE, 6-handed SE]` for each three-card shape. `se.hu` and `se.six` each hold `h`, `p` and `d` (Plus minus Hold'em, paired): the standard error in percentage points of the matching equity, in the same chart order. The three-card-bucket arrays (`pr`, `su`, `mi`) have no SE. `meta`: the seed (as a string, since it exceeds 2^53) and trial counts used.
 
-`--players P` prints one table: `players`, then `h`, `p`, `pr`, `su`, `mi` as above, `sh` as `[name, cards, equity, SE]`, `se` with `h`, `p`, `d`, and `meta` with the seed, players and trials. `results/table_sizes.json` holds `meta` (seed and trials per size) and `sizes`, keyed `"2"` to `"10"`, each one such table without its own `meta`.
+`--players P` prints one table: `players`, then `h`, `p`, `pr`, `su`, `mi` as above, `sh` as `[name, cards, equity, SE]`, `se` with `h`, `p`, `d`, and `meta` with the seed, players and trials. `static/strategy-data.json` holds `meta` (seed and trials per size) and `sizes`, keyed `"2"` to `"10"`, each one such table without its own `meta`.

@@ -6,7 +6,7 @@
 #   sim  build the C simulator, run every evaluator/simulator check, rerun the default-seed
 #        simulation and require static/strategy.html to match it exactly                      ~2 minutes
 #   sizes regenerate the 2-to-10-player tables (about 5 CPU-minutes, parallel) and require
-#        sim/results/table_sizes.json to match them exactly                                    ~2 minutes on 4 cores
+#        static/strategy-data.json to match them exactly                                    ~2 minutes on 4 cores
 #   all  py and sim (default; sizes is not included, CI runs it)
 #
 # Build products go to a temp directory, so the working tree stays clean. Exits non-zero on the first failure.
@@ -49,7 +49,7 @@ run_sim() {
   "$tmp/equity" > "$tmp/results.json"
   python3 sim/check_published.py "$tmp/results.json" static/strategy.html
   step "committed 2-to-10-player tables: conservation, published values, monotonic, buckets, 2-player = heads-up"
-  python3 sim/table_sizes.py check sim/results/table_sizes.json --results "$tmp/results.json"
+  python3 sim/table_sizes.py check static/strategy-data.json --results "$tmp/results.json"
 }
 
 run_sizes() {
@@ -59,8 +59,8 @@ run_sizes() {
   gcc -O2 -Wall -Wextra -o "$tmp/equity" sim/holdem_plus_equity.c -lm
   step "regenerate every table size from 2 to 10 players"
   python3 sim/table_sizes.py run "$tmp/equity" --out "$tmp/table_sizes.json"
-  step "committed sim/results/table_sizes.json matches the regeneration"
-  cmp sim/results/table_sizes.json "$tmp/table_sizes.json" && echo "identical"
+  step "committed static/strategy-data.json matches the regeneration"
+  cmp static/strategy-data.json "$tmp/table_sizes.json" && echo "identical"
 }
 
 if [ "$mode" = sizes ]; then run_sizes; printf '\nALL CHECKS PASSED (sizes)\n'; exit 0; fi

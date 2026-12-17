@@ -25,7 +25,7 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 | `analytics.py`, `demo_showcase.py` | Instrumentation; two scripted showcase hands. |
 | `api.py` | REST + WebSocket layer. In-memory, single process. |
 | `test_*.py` | 244 tests (`pytest -q`). |
-| `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide (data embedded as `const D=...`). |
+| `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide; its numbers load from `static/strategy-data.json` (2 to 10 players). |
 | `sim/` | C simulator, evaluator validation scripts, `run_checks.sh`, `README.md` (replication notes). |
 | `.github/workflows/` | `equity-sim.yml` (simulation), `tests.yml` (pytest), `unpack-zip.yml` (zip updates). |
 | `HANDOFF.md`, `POLISH_PLAN.md`, `docs/` | Current state, backlog, audit records. |
