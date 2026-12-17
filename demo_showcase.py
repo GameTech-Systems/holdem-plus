@@ -227,7 +227,7 @@ def _build_extra_card_showcase() -> DemoHand:
             kind="reveal",
             narration=(
                 "Flop: 9\u2663 8\u2666 7\u2660 -- and here's the Hold'em Plus part: everyone "
-                "still in gets a 3rd hole card, face down, before betting continues."
+                "still in gets the plus card (a 3rd hole card), face down, before betting continues."
             ),
             community_cards=[str(c) for c in hand.community_cards],
             players=_snapshot(hand),
@@ -267,8 +267,8 @@ def _build_extra_card_showcase() -> DemoHand:
         DemoEvent(
             kind="hand_result",
             narration=(
-                "Showdown! Kai's 3rd hole card (T\u2665) completes a T-9-8-7-6 straight -- a "
-                "hand that isn't reachable from this deal with only 2 hole cards. Ada's 3rd "
+                "Showdown! Kai's plus card (T\u2665) completes a T-9-8-7-6 straight -- a "
+                "hand that isn't reachable from this deal with only 2 hole cards. Ada's plus "
                 "card (2\u2660) gave her trip deuces off the board pair, still not enough to catch it."
             ),
             community_cards=[str(c) for c in hand.community_cards],
@@ -279,8 +279,8 @@ def _build_extra_card_showcase() -> DemoHand:
     )
 
     return DemoHand(
-        title="The Extra Card",
-        summary="Watch a 3rd hole card make a hand that plain Hold'em couldn't.",
+        title="The Plus Card",
+        summary="Watch the plus card (a 3rd hole card) make a hand that plain Hold'em couldn't.",
         events=events,
     )
 
@@ -320,7 +320,7 @@ def _build_rabbit_hunt_showcase() -> DemoHand:
     events.append(
         DemoEvent(
             kind="reveal",
-            narration="Flop: 9\u2660 3\u2663 2\u2663 -- 3rd hole cards go out.",
+            narration="Flop: 9\u2660 3\u2663 2\u2663 -- plus cards go out.",
             community_cards=[str(c) for c in hand.community_cards],
             players=_snapshot(hand),
             highlight=True,

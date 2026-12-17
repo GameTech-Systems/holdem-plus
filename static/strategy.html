@@ -64,13 +64,13 @@ select:disabled{opacity:.45}
 <div class="wrap">
 <nav class="topnav" aria-label="Related pages"><a href="index.html">← Play Hold’em Plus</a></nav>
 <h1>Hold’em Plus Poker Strategy Guide</h1>
-<p class="lede">Texas Hold’em with one extra hole card, dealt after the flop. Everything else still applies, but best-5-of-8 changes which hands are worth playing and how strong a “good” hand really is.</p>
+<p class="lede">Texas Hold’em with one extra hole card, the <b>plus card</b>, dealt after the flop. Everything else still applies, but best-5-of-8 changes which hands are worth playing and how strong a “good” hand really is.</p>
 
 <section>
 <h2>The rules in one minute</h2>
 <div class="steps">
 <div class="step"><b>Preflop</b>2 hole cards, blinds, first betting round.</div>
-<div class="step plus"><b>Flop + the plus card</b>3 board cards, then every player still in gets a 3rd hole card face down.</div>
+<div class="step plus"><b>Flop + the plus card</b>3 board cards, then every player still in gets the plus card: a 3rd hole card, face down.</div>
 <div class="step"><b>Flop betting</b>The first street where everyone holds 3 cards.</div>
 <div class="step"><b>Turn, river</b>One board card each, with betting after both.</div>
 <div class="step"><b>Showdown</b>Best 5 cards from your 3 hole cards plus the 5 board cards.</div>
@@ -96,7 +96,7 @@ select:disabled{opacity:.45}
 <div id="p2" role="tabpanel">
 <p class="note"><b>Read these as raw strength, not profit.</b> Every percentage below is showdown equity against random opponents who never fold. It ranks hands against each other; it does not say what a hand earns once position, stack depth, folding and betting are involved.</p>
 <div class="ctl">
-<select id="view" aria-label="Chart view"><option value="t">Strategy tiers</option><option value="h">Hold’em equity</option><option value="p">Hold’em Plus equity</option><option value="d">Plus minus Hold’em</option><option value="pr">Plus: third card pairs you</option><option value="su">Plus: third card suits you</option><option value="mi">Plus: third card misses</option></select>
+<select id="view" aria-label="Chart view"><option value="t">Strategy tiers</option><option value="h">Hold’em equity</option><option value="p">Hold’em Plus equity</option><option value="d">Plus minus Hold’em</option><option value="pr">Plus card pairs you</option><option value="su">Plus card suits you</option><option value="mi">Plus card misses</option></select>
 <select id="opp" aria-label="Opponents"><option value="1">Heads-up</option><option value="5">6-handed</option></select>
 </div>
 <div class="scroll"><div class="grid" id="grid" role="img" aria-label="13 by 13 starting hand chart. Pairs on the diagonal, suited hands above it, offsuit hands below. The same data is in the table below the chart."></div></div>
@@ -112,7 +112,7 @@ select:disabled{opacity:.45}
 <tr><td>Playable</td><td>Fold</td><td>Raise</td><td>Raise</td><td>Defend against small raises</td></tr>
 <tr><td>Speculative</td><td>Fold</td><td>Fold</td><td>Raise if folded to you; call cheap</td><td>Defend cheaply</td></tr>
 </table></div>
-<p class="note">What the extra card does: it pulls every hand toward average. Heads-up, AA falls from 85% to 75% while 72o rises from 35% to 40%. Against a full table, premium pairs lose the most (AA 49% to 35% against five hands). The gain follows weakness more than shape: the biggest gainers are the weakest hands (54s +7.7 points heads-up, 52o +7.3), and a suited connector gains only about 0.3 points more than the same connector offsuit. Big offsuit hands lose (A9o: 61% to 54%).</p>
+<p class="note">What the plus card does: it pulls every hand toward average. Heads-up, AA falls from 85% to 75% while 72o rises from 35% to 40%. Against a full table, premium pairs lose the most (AA 49% to 35% against five hands). The gain follows weakness more than shape: the biggest gainers are the weakest hands (54s +7.7 points heads-up, 52o +7.3), and a suited connector gains only about 0.3 points more than the same connector offsuit. Big offsuit hands lose (A9o: 61% to 54%).</p>
 <h3 style="margin-top:1.1rem">Opening ranges by seat (6-handed, folded to you): provisional</h3>
 <div class="scroll"><table>
 <tr><th>Seat</th><th>Open with</th></tr>
@@ -172,7 +172,7 @@ select:disabled{opacity:.45}
 <li><b>One pair is weaker.</b> Top pair with a weak kicker is a bluff-catcher; fold it to large river bets more than you would in Hold’em.</li>
 <li><b>Charge the draws.</b> More outs and combo draws mean bigger bets on wet boards, and more semi-bluffs when you hold the draw.</li>
 <li><b>Watch the board.</b> Paired boards make full houses and quads more likely, and a flush or straight can be beaten by a hand you did not consider.</li>
-<li><b>Pot odds are unchanged.</b> The rule of 2 and 4 still estimates your equity; count the extra outs your 3rd card gives, but discount them. Some outs also improve an opponent, overlapping draws share cards, and with three hole cards you will often hold several draws at once.</li>
+<li><b>Pot odds are unchanged.</b> The rule of 2 and 4 still estimates your equity; count the extra outs your plus card gives, but discount them. Some outs also improve an opponent, overlapping draws share cards, and with three hole cards you will often hold several draws at once.</li>
 <li><b>Rabbit Runner is information, not value.</b> It cannot change the hand you folded. Treat it as a paid extra for curiosity or learning. In tournaments the fee is cash or e-notes on DAS, never tournament chips.</li>
 </ul>
 </section>
@@ -204,7 +204,34 @@ select:disabled{opacity:.45}
 </div>
 </section>
 
-<p class="cta">Ready to try it? <a href="index.html">Sit down at a play-money table</a>, or watch the two scripted showcase hands (the extra card, and Rabbit Runner) from the “Watch the demo” button on that page.</p>
+<section id="example">
+<h2>One hand, before and after the plus card</h2>
+<p class="note">The first showcase hand in the demo. Three players see a flop of 9♣ 8♦ 7♠; the turn and river are 2♥ 2♣. Here is each player’s best five cards with only their first two hole cards, then with their plus card added.</p>
+<div class="scroll"><table>
+<tr><th>Player</th><th>Hole cards</th><th>Best hand with 2 cards</th><th>Plus card</th><th>Best hand with 3 cards</th></tr>
+<tr><td>Kai</td><td>6♥ 6♦</td><td>Two pair, sixes and twos</td><td>T♥</td><td><b>Straight, ten-high</b> (T-9-8-7-6)</td></tr>
+<tr><td>Ada</td><td>A♥ K♦</td><td>Pair of twos</td><td>2♠</td><td>Three of a kind, twos</td></tr>
+<tr><td>Milo</td><td>3♦ 4♦</td><td>Pair of twos</td><td>J♣</td><td>Pair of twos (no help)</td></tr>
+</table></div>
+<p class="note">Without plus cards Kai’s two pair wins. Give Ada hers and her trips would win. With all three dealt, Kai’s plus card makes a straight, a hand his first two cards could not reach on this board, and he takes the pot. That is the game in one line: more hands improve, so the winning hand is usually bigger, and a strong start is worth less.</p>
+</section>
+
+<section id="glossary">
+<h2>Glossary</h2>
+<div class="scroll"><table>
+<tr><td>Plus card</td><td>Your third hole card, dealt face down to every player still in after the flop and before flop betting. Folded players never get one.</td></tr>
+<tr><td>Hole cards</td><td>Your private cards: two before the flop, three once the plus card arrives.</td></tr>
+<tr><td>Board</td><td>The five shared cards: the flop (three), the turn and the river.</td></tr>
+<tr><td>Best 5 of 8</td><td>At showdown you play the best five cards from your three hole cards and the five board cards, in any combination.</td></tr>
+<tr><td>Rabbit Runner</td><td>After folding on the turn or river, pay a small fee (one small blind in the demo) to see the river you would have seen. Also called a rabbit hunt.</td></tr>
+<tr><td>Outs</td><td>Unseen cards that would improve your hand. The calculator above counts them exactly for the plus card.</td></tr>
+<tr><td>All-in equity</td><td>Your share of the pot if all cards are dealt with no more betting: how often you win, with ties split. The charts use it as raw strength, not profit.</td></tr>
+<tr><td>Fair share</td><td>The equity every hand would have if all were equal: 50% heads-up, 1 in N against N−1 opponents.</td></tr>
+<tr><td>Standard error (±)</td><td>How much a simulated number could move by chance. A difference smaller than about two standard errors may be noise.</td></tr>
+</table></div>
+</section>
+
+<p class="cta">Ready to try it? <a href="index.html">Sit down at a play-money table</a>, or watch the two scripted showcase hands (the plus card, and Rabbit Runner) from the “Watch the demo” button on that page.</p>
 
 <footer>Every number here is reproducible: <a href="https://github.com/GameTech-Systems/holdem-plus/tree/main/sim" style="color:var(--accent)">simulation code, workflow and replication notes on GitHub</a>. Equities are Monte Carlo results against random opponents who never fold, with ties split: 300,000 deals per starting hand heads-up and 150,000 against five hands. The standard error of any one estimate is at most 0.09 points heads-up and 0.13 six-handed (hover a cell for its own), and a 95% margin is about twice that. Hold’em and Plus are scored on the same deals, which cuts the noise in their difference by roughly 30% but does not remove it; hover a cell for the difference and its standard error. Equity against random hands is raw strength, not expected profit against real opponents who fold, so use it to rank hands, not to size bets. All-in EV per chip staked is players × equity − 1, which assumes equal stacks all in, no rake and nobody folding. Tiers and ranges are rule-of-thumb guidance informed by these numbers, not solver output. The odds on the three-card tab are exact, from a full enumeration of flops and plus cards (<code>sim/third_card_odds.py</code>).</footer>
 </div>
@@ -220,11 +247,11 @@ const names=[];
 for(let i=0;i<13;i++)for(let j=0;j<13;j++)names.push(i==j?R[i]+R[j]:i<j?R[i]+R[j]+"s":R[j]+R[i]+"o");
 const NOTE={t:"Strategy tiers, tuned with the equity numbers on the other views.",
 h:"Hold’em equity: your share of the pot if everyone is all-in before the flop.",
-p:"Hold’em Plus equity: the same all-in, with a third hole card and best 5 of 8.",
-d:"Plus minus Hold’em in percentage points, scored on the same deals. Green hands gain from the third card; red hands lose. Differences under about 0.2 points (0.3 six-handed) are within sampling noise.",
-pr:"Plus, heads-up, when your third card pairs a hole card (trips for a pair).",
-su:"Plus, heads-up, when your third card matches your suited hole cards (suited hands only).",
-mi:"Plus, heads-up, when your third card neither pairs you nor adds a suit."};
+p:"Hold’em Plus equity: the same all-in, with the plus card and best 5 of 8.",
+d:"Plus minus Hold’em in percentage points, scored on the same deals. Green hands gain from the plus card; red hands lose. Differences under about 0.2 points (0.3 six-handed) are within sampling noise.",
+pr:"Plus, heads-up, when your plus card pairs a hole card (trips for a pair).",
+su:"Plus, heads-up, when your plus card matches your suited hole cards (suited hands only).",
+mi:"Plus, heads-up, when your plus card neither pairs you nor adds a suit."};
 const $=id=>document.getElementById(id);
 function series(v,six){const a=six?D.six:D.hu;if(v=="d")return a.p.map((x,i)=>+(x-a.h[i]).toFixed(1));return a[v];}
 function draw(){
@@ -252,7 +279,7 @@ function draw(){
   });
   $("viewnote").textContent=NOTE[v]+(flex?" Fair share is "+fair.toFixed(1)+"%.":"");
   $("legend").innerHTML=!a?'<span><i class="t1"></i>Premium</span><span><i class="t2"></i>Strong</span><span><i class="t3"></i>Playable</span><span><i class="t4"></i>Speculative</span><span><i class="t0"></i>Fold</span>'
-    :'<span>'+(v=="d"?"Loses with the third card":"Below fair share")+'<span class="bar"></span>'+(v=="d"?"Gains":"Above fair share")+'</span>';
+    :'<span>'+(v=="d"?"Loses with the plus card":"Below fair share")+'<span class="bar"></span>'+(v=="d"?"Gains":"Above fair share")+'</span>';
 }
 const TN={1:"Premium",2:"Strong",3:"Playable",4:"Speculative"};
 function fillTable(){

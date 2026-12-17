@@ -75,7 +75,7 @@ Or connect a WebSocket to `ws://localhost:8000/ws/tables/<table_id>?player_id=<i
 ## Features worth knowing about
 
 **Watch the demo.** `GET /demo/script` returns two scripted, deterministic hands played through the real engine
-with a rigged deck: "The Extra Card" (the 3rd hole card completes a straight not reachable with two) and "Rabbit
+with a rigged deck: "The Plus Card" (the plus card, a 3rd hole card, completes a straight not reachable with two) and "Rabbit
 Runner" (a turn fold, then a paid peek at the river). The landing page animates them and keeps a collapsible
 "Hands played so far" log. They are scripted because Rabbit Runner only appears after a turn or river fold, which
 the reference bot essentially never does.

@@ -13,7 +13,7 @@ from demo_showcase import (
 
 
 # ---------------------------------------------------------------------------
-# Showcase hand 1: "The Extra Card"
+# Showcase hand 1: "The Plus Card"
 # ---------------------------------------------------------------------------
 
 def test_extra_card_showcase_kai_wins_with_a_straight():
@@ -111,7 +111,7 @@ def test_rabbit_hunt_showcase_fee_is_the_only_chip_discrepancy():
 
 def test_build_demo_script_returns_both_showcase_hands_in_order():
     hands = build_demo_script()
-    assert [h.title for h in hands] == ["The Extra Card", "Rabbit Runner"]
+    assert [h.title for h in hands] == ["The Plus Card", "Rabbit Runner"]
 
 
 def test_every_hand_ends_with_a_hand_result_event():

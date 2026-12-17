@@ -887,7 +887,7 @@ def test_demo_script_endpoint_returns_both_showcase_hands_in_order():
     resp = client.get("/demo/script")
     assert resp.status_code == 200
     hands = resp.json()["hands"]
-    assert [h["title"] for h in hands] == ["The Extra Card", "Rabbit Runner"]
+    assert [h["title"] for h in hands] == ["The Plus Card", "Rabbit Runner"]
 
 
 def test_demo_script_endpoint_stands_entirely_on_its_own():

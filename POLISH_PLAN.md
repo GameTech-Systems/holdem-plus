@@ -90,8 +90,8 @@ From the outside audit (`docs/AUDIT_2026-11.md`, "Still open"). Ordered by value
   is in Phase 0.
 - [x] **Conditional third-card calculator** (2026-12-17: `static/plus-card.js`, checked against `sim/plus_card_calc.py`): pick your two cards and the flop, get the exact chance the plus card is
   each kind of out (`sim/third_card_odds.py` already enumerates this; the page needs a small client-side version).
-- [ ] A worked example of one hand before and after the plus card, a short glossary, and one consistent term for the
-  third card.
+- [x] A worked example of one hand before and after the plus card, a short glossary, and one consistent term for the
+  third card ("plus card"), 2026-12-17.
 - [ ] Position-aware, fold-equity, multi-street simulation as a **separate** program beside the equity simulator
   (which stays the simple, auditable baseline). Only then revisit the opening ranges and tiers, which are
   provisional judgment today.
