@@ -32,6 +32,7 @@ Run locally with:  uvicorn api:app --reload
 from __future__ import annotations
 
 import random
+import secrets
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -196,6 +197,11 @@ class TableSession:
 
 GUESTS: Dict[str, str] = {}          # player_id -> display_name
 GUEST_CREATED: Dict[str, float] = {}  # player_id -> time.time() at creation
+# player_id -> secret guest token. A player_id is public (every viewer sees
+# the seated ids in /state), so it cannot double as the credential: the
+# token, returned only to the browser that created the guest, is what
+# proves "this request is that player" for hole cards and actions.
+GUEST_TOKENS: Dict[str, str] = {}
 TABLES: Dict[str, TableSession] = {}  # table_id -> TableSession
 STARTED_AT = time.time()
 RATE_LIMITER = demo_limits.RateLimiter()
@@ -217,6 +223,26 @@ def _cleanup_idle(now: Optional[float] = None) -> None:
                 if pid not in seated and now - created > demo_limits.GUEST_IDLE_SECONDS]:
         GUEST_CREATED.pop(pid, None)
         GUESTS.pop(pid, None)
+        GUEST_TOKENS.pop(pid, None)
+
+
+def _token_from(request) -> Optional[str]:
+    """The guest token from the X-Guest-Token header, or the `token` query
+    parameter (browsers cannot set headers on a WebSocket)."""
+    return request.headers.get("x-guest-token") or request.query_params.get("token")
+
+
+def _token_ok(player_id: Optional[str], token: Optional[str]) -> bool:
+    expected = GUEST_TOKENS.get(player_id or "")
+    return bool(expected and token and secrets.compare_digest(expected, token))
+
+
+def _require_guest(player_id: str, request: Request) -> None:
+    """404 for an unknown guest, 403 when the token does not match."""
+    if player_id not in GUESTS:
+        raise HTTPException(404, "Unknown player_id -- create a guest session first via POST /guest")
+    if not _token_ok(player_id, _token_from(request)):
+        raise HTTPException(403, "Missing or wrong guest token for this player_id")
 
 # Cached once per process: an empirical standard-Hold'em (best-5-of-7)
 # hand-category baseline, computed via this same codebase's evaluator
@@ -727,7 +753,11 @@ def create_guest(payload: GuestCreateRequest) -> dict:
     display_name = _clean_display_name(payload.display_name) or f"Guest-{player_id[:4]}"
     GUESTS[player_id] = display_name
     GUEST_CREATED[player_id] = time.time()
-    return {"player_id": player_id, "display_name": display_name}
+    token = secrets.token_urlsafe(24)
+    GUEST_TOKENS[player_id] = token
+    # The token is shown once, here; send it back as X-Guest-Token (or
+    # ?token= on the WebSocket) with every request made as this player.
+    return {"player_id": player_id, "display_name": display_name, "token": token}
 
 
 @app.post("/tables")
@@ -754,10 +784,9 @@ def create_table(payload: CreateTableRequest) -> dict:
 
 
 @app.post("/tables/{table_id}/join")
-def join_table(table_id: str, payload: JoinTableRequest) -> dict:
+def join_table(table_id: str, payload: JoinTableRequest, request: Request) -> dict:
     session = _get_table(table_id)
-    if payload.player_id not in GUESTS:
-        raise HTTPException(404, "Unknown player_id -- create a guest session first via POST /guest")
+    _require_guest(payload.player_id, request)
     if session.status != "waiting":
         raise HTTPException(400, "Table is no longer accepting new players")
     if payload.player_id in session.player_ids:
@@ -790,8 +819,10 @@ def start_table(table_id: str) -> dict:
 
 
 @app.get("/tables/{table_id}/state")
-def get_state(table_id: str, player_id: Optional[str] = None) -> dict:
+def get_state(table_id: str, request: Request, player_id: Optional[str] = None) -> dict:
     session = _get_table(table_id)
+    if player_id is not None and not _token_ok(player_id, _token_from(request)):
+        raise HTTPException(403, "Missing or wrong guest token for this player_id")
     return _serialize_state(session, player_id)
 
 
@@ -826,8 +857,9 @@ def get_hand_history(table_id: str, limit: int = 50) -> dict:
 
 
 @app.post("/tables/{table_id}/actions")
-async def apply_action(table_id: str, payload: ActionRequest) -> dict:
+async def apply_action(table_id: str, payload: ActionRequest, request: Request) -> dict:
     session = _get_table(table_id)
+    _require_guest(payload.player_id, request)
     hand = _current_hand(session)
     if hand is None or hand.is_complete:
         raise HTTPException(400, "No betting decision is currently open at this table")
@@ -861,8 +893,9 @@ async def apply_action(table_id: str, payload: ActionRequest) -> dict:
 
 
 @app.post("/tables/{table_id}/rabbit-hunt")
-async def rabbit_hunt(table_id: str, payload: RabbitHuntRequest) -> dict:
+async def rabbit_hunt(table_id: str, payload: RabbitHuntRequest, request: Request) -> dict:
     session = _get_table(table_id)
+    _require_guest(payload.player_id, request)
     # Deliberately NOT _current_hand(session): a rabbit hunt is always
     # about the hand that just finished, never whatever's currently in
     # progress (a new hand is dealt synchronously the moment the old one
@@ -914,7 +947,7 @@ def get_analytics(table_id: str) -> dict:
 
 
 @app.post("/tables/{table_id}/feedback")
-def submit_feedback(table_id: str, payload: FeedbackRequest) -> dict:
+def submit_feedback(table_id: str, payload: FeedbackRequest, request: Request) -> dict:
     """
     Records a lightweight player-reported excitement signal (thumbs
     up/down) for this table -- the "simple player-reported excitement"
@@ -924,8 +957,7 @@ def submit_feedback(table_id: str, payload: FeedbackRequest) -> dict:
     finished, so this is a per-table tally rather than a per-hand one.
     """
     session = _get_table(table_id)
-    if payload.player_id not in GUESTS:
-        raise HTTPException(404, "Unknown player_id -- create a guest session first via POST /guest")
+    _require_guest(payload.player_id, request)
     session.analytics.record_feedback(payload.thumbs_up)
     return {"thumbs_up": session.analytics.thumbs_up, "thumbs_down": session.analytics.thumbs_down}
 
@@ -959,14 +991,32 @@ async def table_websocket(websocket: WebSocket, table_id: str, player_id: Option
         await websocket.close()
         return
 
+    if player_id is not None and not _token_ok(player_id, _token_from(websocket)):
+        await websocket.send_json({"type": "error", "message": "Missing or wrong guest token for this player_id"})
+        await websocket.close(code=4403)
+        return
+    if len(session.connections) >= demo_limits.MAX_SOCKETS_PER_TABLE:
+        await websocket.send_json({"type": "error", "message": "This table has as many viewers as it can hold."})
+        await websocket.close(code=4429)
+        return
+
     session.connections[websocket] = player_id
     session.last_activity = time.time()
     await websocket.send_json({"type": "state", **_serialize_state(session, player_id)})
 
+    client = demo_limits.client_key(websocket.headers, websocket.client.host if websocket.client else None)
     try:
         while True:
             msg = await websocket.receive_json()
             session.last_activity = time.time()
+            # WebSocket messages skip the HTTP middleware, so they share the
+            # REST action bucket here: a script cannot flood a table this way.
+            if RATE_LIMITER.check(client, "action") is not None:
+                await websocket.send_json({"type": "error", "message": "Too many messages. Please wait a moment."})
+                continue
+            if not isinstance(msg, dict):
+                await websocket.send_json({"type": "error", "message": "Messages must be JSON objects"})
+                continue
             await _handle_ws_message(session, player_id, msg)
     except WebSocketDisconnect:
         pass
@@ -985,7 +1035,10 @@ async def _handle_ws_message(session: TableSession, player_id: Optional[str], ms
             if hand is None or hand.is_complete:
                 raise OrchestratorError("No betting decision is currently open")
             action_type = ActionType[msg["action_type"]]
-            amount = int(msg.get("amount", 0))
+            try:
+                amount = int(msg.get("amount", 0))
+            except (TypeError, ValueError):
+                raise OrchestratorError("amount must be a whole number")
             hand.apply_action(player_id, action_type, amount)
             if hand.is_complete:
                 assert session.tournament is not None

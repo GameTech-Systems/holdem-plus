@@ -18,9 +18,39 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+import api as _api
 from api import app
 
-client = TestClient(app)
+
+class GuestClient(TestClient):
+    """A TestClient that sends each guest's secret token the way the browser
+    does: X-Guest-Token on REST calls made as a player, ?token= on the
+    WebSocket. The token is read from api.GUEST_TOKENS, i.e. the one POST
+    /guest returned. Tests of the token check itself use a plain TestClient."""
+
+    def request(self, method, url, **kwargs):
+        pid = None
+        if isinstance(kwargs.get("json"), dict):
+            pid = kwargs["json"].get("player_id")
+        if pid is None and isinstance(kwargs.get("params"), dict):
+            pid = kwargs["params"].get("player_id")
+        token = _api.GUEST_TOKENS.get(pid) if pid else None
+        if token:
+            headers = dict(kwargs.get("headers") or {})
+            headers.setdefault("X-Guest-Token", token)
+            kwargs["headers"] = headers
+        return super().request(method, url, **kwargs)
+
+    def websocket_connect(self, url, *args, **kwargs):
+        from urllib.parse import parse_qs, urlsplit
+        pid = parse_qs(urlsplit(url).query).get("player_id", [None])[0]
+        token = _api.GUEST_TOKENS.get(pid) if pid else None
+        if token and "token=" not in url:
+            url += "&token=" + token
+        return super().websocket_connect(url, *args, **kwargs)
+
+
+client = GuestClient(app)
 
 
 def make_guest(name: str = "") -> str:
@@ -1604,3 +1634,90 @@ def test_strategy_guide_has_the_short_stack_section_and_its_data():
     assert data["meta"]["model"] == "push-or-fold" and data["meta"]["game"] == "holdem_plus"
     for stack in data["stacks"].values():
         assert sorted(int(p) for p in stack) == list(range(2, 11))
+
+
+# ---------------------------------------------------------------------------
+# Guest tokens (audit 2026-12, H2/H4): a player_id is public, so it is not
+# enough to see that player's hole cards or act for them.
+# ---------------------------------------------------------------------------
+
+def _started_heads_up_table():
+    p0, p1 = make_guest(), make_guest()
+    tid = make_table(max_seats=2)
+    join(tid, p0)
+    join(tid, p1)
+    assert client.post(f"/tables/{tid}/start").status_code == 200
+    return tid, p0, p1
+
+
+def test_guest_creation_returns_a_secret_token():
+    body = client.post("/guest", json={}).json()
+    assert len(body["token"]) >= 24
+    assert body["token"] != body["player_id"]
+
+
+def test_spectator_cannot_read_a_seated_players_hole_cards_by_passing_their_id():
+    tid, p0, p1 = _started_heads_up_table()
+    bare = TestClient(app)
+    public = bare.get(f"/tables/{tid}/state").json()
+    assert p0 in public["seated_players"]  # the id is public ...
+    resp = bare.get(f"/tables/{tid}/state", params={"player_id": p0})
+    assert resp.status_code == 403  # ... but not a credential
+    wrong = bare.get(f"/tables/{tid}/state", params={"player_id": p0},
+                     headers={"X-Guest-Token": _api.GUEST_TOKENS[p1]})
+    assert wrong.status_code == 403
+    own = bare.get(f"/tables/{tid}/state", params={"player_id": p0},
+                   headers={"X-Guest-Token": _api.GUEST_TOKENS[p0]}).json()
+    me = next(p for p in own["hand"]["players"] if p["player_id"] == p0)
+    assert me["hole_cards"] is not None
+
+
+def test_nobody_can_act_join_rabbit_hunt_or_vote_as_another_player():
+    tid, p0, p1 = _started_heads_up_table()
+    bare = TestClient(app)
+    actor = bare.get(f"/tables/{tid}/state").json()["hand"]["current_actor"]
+    other = p1 if actor == p0 else p0
+    for headers in ({}, {"X-Guest-Token": _api.GUEST_TOKENS[other]}):
+        resp = bare.post(f"/tables/{tid}/actions", json={"player_id": actor, "action_type": "FOLD"}, headers=headers)
+        assert resp.status_code == 403
+        assert bare.post(f"/tables/{tid}/rabbit-hunt", json={"player_id": actor}, headers=headers).status_code == 403
+        assert bare.post(f"/tables/{tid}/feedback", json={"player_id": actor, "thumbs_up": True},
+                         headers=headers).status_code == 403
+    fresh = make_guest()
+    t2 = make_table()
+    assert bare.post(f"/tables/{t2}/join", json={"player_id": fresh}).status_code == 403
+    # the hand is untouched
+    assert bare.get(f"/tables/{tid}/state").json()["hand"]["current_actor"] == actor
+
+
+def test_websocket_as_a_player_needs_that_players_token():
+    tid, p0, p1 = _started_heads_up_table()
+    bare = TestClient(app)
+    for url in (f"/ws/tables/{tid}?player_id={p0}", f"/ws/tables/{tid}?player_id={p0}&token={_api.GUEST_TOKENS[p1]}"):
+        with bare.websocket_connect(url) as ws:
+            msg = ws.receive_json()
+            assert msg["type"] == "error" and "token" in msg["message"]
+    with bare.websocket_connect(f"/ws/tables/{tid}?player_id={p0}&token={_api.GUEST_TOKENS[p0]}") as ws:
+        msg = ws.receive_json()
+        me = next(p for p in msg["hand"]["players"] if p["player_id"] == p0)
+        assert me["hole_cards"] is not None
+
+
+def test_websocket_rejects_non_object_and_bad_amount_messages_without_dropping():
+    tid, p0, p1 = _started_heads_up_table()
+    with client.websocket_connect(f"/ws/tables/{tid}?player_id={p0}") as ws:
+        ws.receive_json()
+        ws.send_json([1, 2, 3])
+        assert ws.receive_json()["type"] == "error"
+        ws.send_json({"type": "action", "action_type": "BET", "amount": "lots"})
+        assert ws.receive_json()["type"] == "error"
+        ws.send_json({"type": "nonsense"})
+        assert ws.receive_json()["type"] == "error"  # still connected
+
+
+def test_live_hands_shuffle_with_the_system_csprng():
+    import random as _random
+    from orchestrator import Hand, Tournament
+    hand = Hand([("a", 100), ("b", 100)], 0, 1, 2)
+    assert isinstance(hand.rng, _random.SystemRandom)
+    assert isinstance(Tournament.create(["a", "b"], 100, 2).rng, _random.SystemRandom)

@@ -28,7 +28,7 @@ analytics.py                hands/hour, pot vs blinds, showdown frequency, hand-
 demo_showcase.py            three scripted, deterministic showcase hands (GET /demo/script)
 api.py                      REST + WebSocket layer
 example_usage.py            runnable orchestrator example
-test_*.py                   270 tests (pytest)
+test_*.py                   287 tests (pytest)
 static/index.html           the demo table client (vanilla JS), served at /app/; links to the Strategy Guide
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
 static/operator.html        the game on one page for poker rooms (rules, dealing, Rabbit Runner, math, links)
@@ -44,7 +44,7 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 270 passed
+bash sim/run_checks.sh py        # pytest: 287 passed
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, about 2 minutes
 python3 example_usage.py         # orchestrator demo, no network
 uvicorn api:app --reload         # server on http://127.0.0.1:8000 (Swagger UI at /docs)
@@ -62,18 +62,20 @@ Details: `ORIENTATION.md`.
 ## Quick manual walkthrough
 
 ```bash
+# each /guest reply has a public player_id and a secret token; send the token as X-Guest-Token
 curl -s -X POST localhost:8000/guest  -d '{"display_name":"Alice"}' -H 'Content-Type: application/json'
 curl -s -X POST localhost:8000/guest  -d '{"display_name":"Bob"}'   -H 'Content-Type: application/json'
 curl -s -X POST localhost:8000/tables -d '{"max_seats":6,"starting_stack":40}' -H 'Content-Type: application/json'
-curl -s -X POST localhost:8000/tables/<table_id>/join -d '{"player_id":"<alice_id>"}' -H 'Content-Type: application/json'
-curl -s -X POST localhost:8000/tables/<table_id>/join -d '{"player_id":"<bob_id>"}'   -H 'Content-Type: application/json'
+curl -s -X POST localhost:8000/tables/<table_id>/join -d '{"player_id":"<alice_id>"}' -H 'Content-Type: application/json' -H 'X-Guest-Token: <alice_token>'
+curl -s -X POST localhost:8000/tables/<table_id>/join -d '{"player_id":"<bob_id>"}'   -H 'Content-Type: application/json' -H 'X-Guest-Token: <bob_token>'
 curl -s -X POST localhost:8000/tables/<table_id>/start
-curl -s "localhost:8000/tables/<table_id>/state?player_id=<alice_id>"
-curl -s -X POST localhost:8000/tables/<table_id>/actions \
+curl -s "localhost:8000/tables/<table_id>/state?player_id=<alice_id>" -H 'X-Guest-Token: <alice_token>'
+curl -s -X POST localhost:8000/tables/<table_id>/actions -H 'X-Guest-Token: <alice_token>' \
   -d '{"player_id":"<alice_id>","action_type":"CALL"}' -H 'Content-Type: application/json'
 ```
 
-Or connect a WebSocket to `ws://localhost:8000/ws/tables/<table_id>?player_id=<id>` for live pushes.
+Or connect a WebSocket to `ws://localhost:8000/ws/tables/<table_id>?player_id=<id>&token=<token>` for live pushes.
+Without `player_id`, `/state` and the WebSocket give the public spectator view (no hole cards).
 
 ## Features worth knowing about
 

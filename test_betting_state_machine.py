@@ -320,3 +320,114 @@ def test_turn_order_wraps_past_an_all_in_seat_mid_order():
         round_.apply_action(Action(actor, ActionType.CHECK))
     assert seen == ["p0", "p2", "p3"]
     assert round_.is_complete()
+
+
+# ---------------------------------------------------------------------------
+# Audit 2026-12 (H3): minimum bet, incomplete raises, and short all-ins.
+# ---------------------------------------------------------------------------
+
+def _flop_round(stacks, big_blind=10, current_bet=0):
+    players = [PlayerState(player_id=f"p{i}", stack=s) for i, s in enumerate(stacks)]
+    return BettingRound(
+        street=Street.FLOP_BETTING, players=players,
+        action_order=[p.player_id for p in players], big_blind=big_blind, current_bet=current_bet,
+    ), players
+
+
+def test_bet_below_the_big_blind_is_rejected_unless_it_is_all_in():
+    round_, _ = _flop_round([1000, 1000])
+    with pytest.raises(IllegalActionError):
+        round_.apply_action(Action("p0", ActionType.BET, 5))
+    short, players = _flop_round([5, 1000])
+    short.apply_action(Action("p0", ActionType.BET, 5))  # all of p0's chips
+    assert players[0].all_in and short.current_bet == 5
+
+
+def test_big_blind_cannot_bet_less_than_a_full_raise_on_its_preflop_option():
+    players = [PlayerState(player_id=f"p{i}", stack=1000) for i in range(2)]
+    round_ = BettingRound(street=Street.PREFLOP_BETTING, players=players,
+                          action_order=["p0", "p1"], big_blind=10, current_bet=10)
+    players[0].committed_this_street = 10
+    players[1].committed_this_street = 10
+    round_.apply_action(Action("p0", ActionType.CHECK))  # small blind already completed
+    with pytest.raises(IllegalActionError):
+        round_.apply_action(Action("p1", ActionType.BET, 1))  # would be a raise of 1
+    round_.apply_action(Action("p1", ActionType.BET, 10))     # a full raise is fine  # would be a raise of 1
+
+
+def test_short_all_in_does_not_reopen_raising_for_players_who_already_acted():
+    round_, _ = _flop_round([1000, 14, 1000])
+    round_.apply_action(Action("p0", ActionType.BET, 10))
+    round_.apply_action(Action("p1", ActionType.ALL_IN))   # raise of 4, less than a full 10
+    # p2 had not acted yet, so it may still raise
+    assert ActionType.RAISE in round_.legal_actions("p2")
+    round_.apply_action(Action("p2", ActionType.CALL))
+    legal = round_.legal_actions("p0")
+    assert ActionType.CALL in legal and ActionType.FOLD in legal
+    assert ActionType.RAISE not in legal and ActionType.ALL_IN not in legal
+    with pytest.raises(IllegalActionError):
+        round_.apply_action(Action("p0", ActionType.RAISE, 40))
+    round_.apply_action(Action("p0", ActionType.CALL))
+    assert round_.is_complete()
+
+
+def test_full_all_in_raise_reopens_raising():
+    round_, _ = _flop_round([1000, 25, 1000])
+    round_.apply_action(Action("p0", ActionType.BET, 10))
+    round_.apply_action(Action("p1", ActionType.ALL_IN))   # raise of 15, a full raise
+    round_.apply_action(Action("p2", ActionType.CALL))
+    assert ActionType.RAISE in round_.legal_actions("p0")
+
+
+def test_player_who_may_not_raise_can_still_call_all_in_for_less():
+    round_, _ = _flop_round([12, 14, 1000])
+    round_.apply_action(Action("p0", ActionType.BET, 10))
+    round_.apply_action(Action("p1", ActionType.ALL_IN))   # to 14, short
+    round_.apply_action(Action("p2", ActionType.CALL))
+    assert ActionType.ALL_IN in round_.legal_actions("p0")  # 2 chips left, less than the 4 to call
+
+
+def test_street_is_not_complete_while_a_live_player_is_short_of_the_bet():
+    round_, players = _flop_round([1000, 1000])
+    round_.current_bet = 20
+    for p in players:
+        p.has_acted_this_street = True
+    players[0].committed_this_street = 20
+    players[1].committed_this_street = 19  # one chip short and not all in
+    assert not round_.is_complete()
+
+
+def test_random_legal_play_conserves_chips_and_always_finishes():
+    """Fuzz: thousands of hands of random legal actions at random sizes,
+    through the real Hand orchestrator. Chips are never made or lost, every
+    hand ends, and nobody's stack goes negative."""
+    import random
+    from orchestrator import Hand
+    rng = random.Random(20261218)
+    for hand_no in range(1500):
+        n = rng.randint(2, 9)
+        stacks = [rng.choice([3, 7, 20, 55, 200, 1000]) for _ in range(n)]
+        seats = [(f"s{i}", s) for i, s in enumerate(stacks)]
+        hand = Hand(seats, rng.randrange(n), 1, 2, rng=random.Random(hand_no))
+        steps = 0
+        while not hand.is_complete:
+            steps += 1
+            assert steps < 500, "hand did not finish"
+            actor = hand.current_actor_id
+            legal = hand.legal_actions(actor)
+            assert legal
+            action = rng.choice(legal)
+            me = next(p for p in hand.player_states if p.player_id == actor)
+            amount = 0
+            if action == ActionType.BET:
+                amount = rng.choice([2, 3, 5, 10, me.stack])
+            elif action == ActionType.RAISE:
+                rnd = hand.flow.current_round
+                amount = rnd.current_bet + rng.choice([rnd.min_raise, rnd.min_raise * 2, me.stack])
+            try:
+                hand.apply_action(actor, action, amount)
+            except IllegalActionError:
+                hand.apply_action(actor, ActionType.FOLD)
+        final = hand.final_stacks()
+        assert sum(final.values()) == sum(stacks)
+        assert min(final.values()) >= 0

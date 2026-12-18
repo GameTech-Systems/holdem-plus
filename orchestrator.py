@@ -162,7 +162,10 @@ class Hand:
         if not (0 <= button_index < len(seat_order)):
             raise OrchestratorError("button_index out of range")
 
-        self.rng = rng or random.Random()
+        # Live deals shuffle with the operating system's CSPRNG: Mersenne
+        # Twister (random.Random) can be predicted from enough output.
+        # Tests and replays pass a seeded random.Random instead.
+        self.rng = rng or random.SystemRandom()
         self.player_states: List[PlayerState] = [
             PlayerState(player_id=pid, stack=stack) for pid, stack in seat_order
         ]
@@ -510,7 +513,7 @@ class Tournament:
     state: tb.TournamentState
     stacks: Dict[str, int]
     blind_clock: ts.BlindClock
-    rng: random.Random = field(default_factory=random.Random)
+    rng: random.Random = field(default_factory=random.SystemRandom)
     elapsed_seconds: int = 0
     hands_by_table: Dict[str, Hand] = field(default_factory=dict)
     hand_history: List[HandResult] = field(default_factory=list)
@@ -527,7 +530,7 @@ class Tournament:
         blind_schedule: Optional[List[ts.BlindLevel]] = None,
         rng: Optional[random.Random] = None,
     ) -> "Tournament":
-        rng = rng or random.Random()
+        rng = rng or random.SystemRandom()
         state = tb.create_tournament(player_ids, max_table_size, rng=rng)
         stacks = {pid: starting_stack for pid in player_ids}
         schedule = blind_schedule or ts.generate_default_schedule()

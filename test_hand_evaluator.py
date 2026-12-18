@@ -234,3 +234,73 @@ def test_describe_hand_rank_full_house_names_trips_before_pair():
     kings_full = evaluate_5(parse_cards("Kc Kd Kh 2s 2c"))
     assert describe_hand_rank(aces_full) == "Full House, Aces full of Kings"
     assert describe_hand_rank(kings_full) == "Full House, Kings full of Twos"
+
+
+# ---------------------------------------------------------------------------
+# Audit 2026-12 (X2, X7): a planted bug that sorted pair kickers lowest-first
+# survived the whole suite, because every kicker test had its top kicker
+# decide the result. These pin kicker order directly, and compare the
+# evaluator's ordering against an independent reference on random hands.
+# ---------------------------------------------------------------------------
+
+def test_pair_top_kicker_decides_even_when_lower_kickers_disagree():
+    ace_high_kickers = evaluate_5(parse_cards("2c 2d Ah 4d 3c"))
+    king_queen_jack = evaluate_5(parse_cards("2h 2s Kc Qd Jh"))
+    assert ace_high_kickers > king_queen_jack
+
+
+def test_trips_top_kicker_decides_even_when_lower_kicker_disagrees():
+    ace_three = evaluate_5(parse_cards("7c 7d 7h Ad 3c"))
+    king_queen = evaluate_5(parse_cards("7s 7c 7d Kc Qd"))
+    assert ace_three > king_queen
+
+
+def test_high_card_compared_card_by_card_from_the_top():
+    ace_low = evaluate_5(parse_cards("Ah 5d 4c 3s 2h"))
+    king_high = evaluate_5(parse_cards("Kh Qd Jc 9s 8h"))
+    assert ace_low > king_high
+
+
+def _reference_key(cards):
+    """Independent five-card ranking key, written separately from
+    hand_evaluator: (category 0-8, then ranks in tie-break order)."""
+    ranks = sorted((c.rank for c in cards), reverse=True)
+    counts = {r: ranks.count(r) for r in set(ranks)}
+    grouped = sorted(counts, key=lambda r: (counts[r], r), reverse=True)
+    shape = sorted(counts.values(), reverse=True)
+    flush = len({c.suit for c in cards}) == 1
+    uniq = sorted(set(ranks), reverse=True)
+    high = None
+    if len(uniq) == 5 and uniq[0] - uniq[4] == 4:
+        high = uniq[0]
+    elif uniq == [14, 5, 4, 3, 2]:
+        high = 5
+    if high and flush:
+        return (8, high)
+    if shape == [4, 1]:
+        return (7, *grouped)
+    if shape == [3, 2]:
+        return (6, *grouped)
+    if flush:
+        return (5, *ranks)
+    if high:
+        return (4, high)
+    if shape == [3, 1, 1]:
+        return (3, *grouped)
+    if shape == [2, 2, 1]:
+        return (2, *grouped)
+    if shape == [2, 1, 1, 1]:
+        return (1, *grouped)
+    return (0, *ranks)
+
+
+def test_evaluator_orders_random_hands_exactly_like_an_independent_reference():
+    import random
+    from poker_types import full_deck
+    rng = random.Random(2026_12_18)
+    deck = list(full_deck())
+    for _ in range(20_000):
+        a, b = rng.sample(deck, 5), rng.sample(deck, 5)
+        ea, eb = evaluate_5(a), evaluate_5(b)
+        ka, kb = _reference_key(a), _reference_key(b)
+        assert (ea > eb) == (ka > kb) and (ea == eb) == (ka == kb), (a, b)

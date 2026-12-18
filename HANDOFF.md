@@ -1,12 +1,20 @@
 # Hold'em Plus: Session Handoff
 
 Current state only. Stable orientation is in `ORIENTATION.md`; the backlog is in `POLISH_PLAN.md`; the audit
-record is in `docs/AUDIT_2026-11.md`. Older session write-ups (the Phase 0.5c reveal-sequence notes, the first
+records are `docs/AUDIT_2026-11.md` and `docs/AUDIT_2026-12.md`. Older session write-ups (the Phase 0.5c reveal-sequence notes, the first
 audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-17, later): ledger step S18, short-stack fold-equity model
+## 0. Latest session (2026-12-18): audit rounds A1 and A2 (ledger S19, S20)
+
+Claude Code audit of the whole repo against the GameTech audit checklist; record in `docs/AUDIT_2026-12.md`.
+Fixed: guest tokens (a public player_id used to be enough to read that player's hole cards and act for them),
+live shuffles on `random.SystemRandom`, minimum bet and short all-in reopening rules, WebSocket limits and bad
+messages, a push-or-fold wording overclaim, and tests that let planted bugs through. 287 tests pass;
+`run_checks.sh sim` and `sizes` pass; the browser pass is clean. Next: A3, the outside LLM audit (Duke sends it).
+
+## 0a0. Earlier session (2026-12-17, later): ledger step S18, short-stack fold-equity model
 
 `sim/fold_equity.c` solves push-or-fold (everyone moves all in or folds) for Hold'em Plus at every seat of every table
 size, at 10 and 20 big blinds, by fictitious play. It reuses the equity simulator's evaluator. In `--holdem` mode it

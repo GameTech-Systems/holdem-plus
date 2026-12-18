@@ -34,6 +34,7 @@ MAX_SEATS = 10
 MIN_STARTING_STACK = 10
 MAX_STARTING_STACK = 100_000
 MAX_GUESTS = 5_000
+MAX_SOCKETS_PER_TABLE = 40          # players plus spectators on one table's WebSocket
 TABLE_IDLE_SECONDS = 2 * 60 * 60     # a table nobody has touched for 2 hours is removed
 GUEST_IDLE_SECONDS = 6 * 60 * 60     # an unseated guest id expires after 6 hours
 

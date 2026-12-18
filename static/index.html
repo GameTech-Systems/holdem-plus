@@ -484,6 +484,9 @@ const API_BASE = params.get("api") || (window.location.origin.startsWith("file")
     ? "http://localhost:8000" : window.location.origin);
 
 let playerId = null;
+// Secret token from POST /guest. The player id is public (every viewer sees it);
+// the token is what proves a request comes from this player.
+let guestToken = null;
 let tableId = params.get("table") || null;
 let maxSeats = null;
 let socket = null;
@@ -498,7 +501,9 @@ function log(msg) {
 
 async function api(path, opts = {}) {
   const resp = await fetch(API_BASE + path, {
-    headers: { "Content-Type": "application/json" },
+    headers: guestToken
+      ? { "Content-Type": "application/json", "X-Guest-Token": guestToken }
+      : { "Content-Type": "application/json" },
     ...opts,
   });
   const body = await resp.json().catch(() => ({}));
@@ -729,6 +734,7 @@ document.getElementById("btn-new-table").onclick = async () => {
     const name = document.getElementById("display-name").value || undefined;
     const guest = await api("/guest", { method: "POST", body: JSON.stringify({ display_name: name }) });
     playerId = guest.player_id;
+    guestToken = guest.token;
     const table = await api("/tables", { method: "POST", body: JSON.stringify({ max_seats: 6, starting_stack: 40 }) });
     tableId = table.table_id;
     maxSeats = table.max_seats;
@@ -746,6 +752,7 @@ document.getElementById("btn-join-table").onclick = async () => {
     if (!enteredId) throw new Error("Enter a table id to join");
     const guest = await api("/guest", { method: "POST", body: JSON.stringify({ display_name: name }) });
     playerId = guest.player_id;
+    guestToken = guest.token;
     tableId = enteredId;
     await api(`/tables/${tableId}/join`, { method: "POST", body: JSON.stringify({ player_id: playerId }) });
     const state = await api(`/tables/${tableId}/state`);
@@ -793,7 +800,7 @@ function enterGame() {
 
 function connectSocket() {
   const wsBase = API_BASE.replace(/^http/, "ws");
-  socket = new WebSocket(`${wsBase}/ws/tables/${tableId}?player_id=${playerId}`);
+  socket = new WebSocket(`${wsBase}/ws/tables/${tableId}?player_id=${encodeURIComponent(playerId)}&token=${encodeURIComponent(guestToken)}`);
   socket.onmessage = (evt) => {
     const msg = JSON.parse(evt.data);
     if (msg.type === "state") render(msg);
