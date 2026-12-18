@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 from poker_types import Card
 
@@ -128,6 +128,11 @@ class BettingRound:
     min_raise: int = 0
     actor_index: int = 0
     big_blind: int = 0
+    # Players who may only call or fold: they had already acted when an
+    # all-in for less than a full raise came in, which does not reopen the
+    # betting for them (standard rule; TDA Rule 43). Cleared by the next
+    # full bet or raise.
+    raise_closed: Set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         if self.min_raise == 0:
@@ -166,15 +171,18 @@ class BettingRound:
             return []
 
         to_call = self.current_bet - player.committed_this_street
+        may_raise = player_id not in self.raise_closed
         actions = [ActionType.FOLD]
         if to_call == 0:
             actions.append(ActionType.CHECK)
             actions.append(ActionType.BET)
         else:
             actions.append(ActionType.CALL)
-            if player.stack > to_call:
+            if player.stack > to_call and may_raise:
                 actions.append(ActionType.RAISE)
-        if player.stack > 0:
+        # All in is always allowed as a call; as a raise only when the
+        # betting is open to this player.
+        if player.stack > 0 and (may_raise or player.stack <= to_call):
             actions.append(ActionType.ALL_IN)
         return actions
 
@@ -208,9 +216,25 @@ class BettingRound:
         elif action.action_type == ActionType.BET:
             if action.amount <= 0:
                 raise IllegalActionError("Bet amount must be positive")
+            # A bet must be at least the minimum (the big blind on a fresh
+            # street; a full raise when the big blind bets on its preflop
+            # option), unless it puts the player all in.
+            if action.amount < self.min_raise and action.amount < player.stack:
+                raise IllegalActionError(
+                    f"Bet {action.amount} is below the minimum bet {self.min_raise}"
+                )
+            before = self.current_bet
             self._commit(player, action.amount)
             self.current_bet = player.committed_this_street
-            self.min_raise = max(self.min_raise, action.amount)
+            increment = self.current_bet - before
+            if increment >= self.min_raise:
+                self.min_raise = increment
+                self.raise_closed = set()
+            elif before > 0:
+                # The big blind's short all in on its preflop option is an
+                # incomplete raise; an opening all in below the minimum bet
+                # on a fresh street leaves everyone free to raise.
+                self._close_raising_for_those_who_acted(player.player_id)
             self._reset_others_acted_flag(except_player=player.player_id)
 
         elif action.action_type == ActionType.RAISE:
@@ -221,7 +245,15 @@ class BettingRound:
                     f"Raise increment {increment} is below minimum raise {self.min_raise}"
                 )
             self._commit(player, raise_to - player.committed_this_street)
-            self.min_raise = increment
+            if player.committed_this_street < raise_to:
+                # Asked for more than the stack: it is an all in, and
+                # counts as a full raise only if the chips really are one.
+                increment = player.committed_this_street - self.current_bet
+            if increment >= self.min_raise:
+                self.min_raise = increment
+                self.raise_closed = set()
+            else:
+                self._close_raising_for_those_who_acted(player.player_id)
             self.current_bet = player.committed_this_street
             self._reset_others_acted_flag(except_player=player.player_id)
 
@@ -233,6 +265,9 @@ class BettingRound:
                 increment = player.committed_this_street - self.current_bet
                 if increment >= self.min_raise:
                     self.min_raise = increment
+                    self.raise_closed = set()
+                else:
+                    self._close_raising_for_those_who_acted(player.player_id)
                 self.current_bet = player.committed_this_street
                 self._reset_others_acted_flag(except_player=player.player_id)
             # Note: an all-in for less than a full call/raise creates a
@@ -257,6 +292,13 @@ class BettingRound:
         player.committed_total += amount
         if player.stack == 0:
             player.all_in = True
+
+    def _close_raising_for_those_who_acted(self, actor: str) -> None:
+        """After an all in for less than a full raise: everyone who has
+        already acted on this street may now only call or fold."""
+        for p in self.active_players():
+            if p.player_id != actor and p.has_acted_this_street:
+                self.raise_closed.add(p.player_id)
 
     def _reset_others_acted_flag(self, except_player: str) -> None:
         for p in self.active_players():
