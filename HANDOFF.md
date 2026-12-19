@@ -8,7 +8,8 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ## 0. Latest session (2026-12-18): audit rounds A1 and A2 (ledger S19, S20)
 
-Claude Code audit of the whole repo against the GameTech audit checklist; record in `docs/AUDIT_2026-12.md`.
+Claude Code audit of the whole repo against the GameTech audit checklist; record in `docs/AUDIT_2026-12.md`; the detailed round A1 verdicts per item (written before the fixes) are in
+`docs/AUDIT_2026-12_A1.md`, with the evidence scripts in `tools/audit_a1/`.
 Fixed: guest tokens (a public player_id used to be enough to read that player's hole cards and act for them),
 live shuffles on `random.SystemRandom`, minimum bet and short all-in reopening rules, WebSocket limits and bad
 messages, a push-or-fold wording overclaim, and tests that let planted bugs through. 287 tests pass;

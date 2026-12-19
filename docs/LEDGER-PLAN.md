@@ -29,3 +29,9 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [ ] S16 Persistence and multiple tables in the public API (Sonnet · high)
 - [ ] S17 Decide on a mature table client (fork) or keep the vanilla client (owner, with chat)
 - [x] S18 Position-aware, fold-equity simulation beside the equity simulator (Opus · high)
+
+## Phase 5 · Audit rounds
+- [x] S19 Audit round A1: Claude Code pass over the checklist (Sonnet · high)
+- [x] S20 Audit round A2: fix what A1 found (Sonnet · high), landed in PR 5
+- [ ] A3 Audit round A3: outside LLM audit (owner sends the record, checklist and code to an outside model)
+- [ ] A5 Audit round A5: human expert review (owner)
