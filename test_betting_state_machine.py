@@ -431,3 +431,54 @@ def test_random_legal_play_conserves_chips_and_always_finishes():
         final = hand.final_stacks()
         assert sum(final.values()) == sum(stacks)
         assert min(final.values()) >= 0
+
+
+# ---------------------------------------------------------------------------
+# BettingRound: one player with chips left against all-in players (Dec 2026 audit)
+# ---------------------------------------------------------------------------
+
+def test_lone_player_with_chips_owing_nothing_is_not_asked_to_act():
+    """Everyone else is all-in from an earlier street: nobody can call a bet,
+    so the street is over without asking the one player who still has chips."""
+    players = make_players(2)
+    players[1].all_in = True
+    players[1].stack = 0
+    round_ = BettingRound(
+        street=Street.TURN_BETTING,
+        players=players,
+        action_order=["p1", "p0"],
+        big_blind=20,
+    )
+    assert round_.is_complete()
+
+
+def test_lone_player_facing_an_all_in_bet_must_still_call_or_fold():
+    """The all-in raised this street, so the one player with chips owes the
+    difference and still has a decision to make."""
+    players = make_players(2)
+    players[0].stack = 2000
+    round_ = BettingRound(
+        street=Street.TURN_BETTING,
+        players=players,
+        action_order=["p1", "p0"],
+        big_blind=20,
+    )
+    round_.apply_action(Action("p1", ActionType.ALL_IN))
+    assert not round_.is_complete()
+    assert {ActionType.FOLD, ActionType.CALL} <= set(round_.legal_actions("p0"))
+    round_.apply_action(Action("p0", ActionType.CALL))
+    assert round_.is_complete()
+
+
+def test_two_players_with_chips_beside_an_all_in_still_bet():
+    """Two players can still bet into a side pot, so the street stays open."""
+    players = make_players(3)
+    players[2].all_in = True
+    players[2].stack = 0
+    round_ = BettingRound(
+        street=Street.TURN_BETTING,
+        players=players,
+        action_order=["p0", "p1", "p2"],
+        big_blind=20,
+    )
+    assert not round_.is_complete()

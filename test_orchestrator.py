@@ -625,3 +625,68 @@ def test_multi_hand_bot_simulation_keeps_chips_conserved_and_terminates():
     assert t.stacks[winner] == total_chips  # winner has every chip in the tournament
     finish_positions = {pid: t.state.players[pid].finish_position for pid in player_ids}
     assert sorted(finish_positions.values()) == list(range(1, len(player_ids) + 1))
+
+
+# ---------------------------------------------------------------------------
+# Hand: one player with chips left against all-in players (Dec 2026 audit)
+# ---------------------------------------------------------------------------
+
+def test_call_of_an_all_in_runs_the_board_out_with_no_lone_betting_rounds():
+    """Heads-up 1,000 against 600: after a raised pot and an all-in that is
+    called, the turn and river are dealt with no decision asked of the player
+    who still has chips (nobody is left to bet against)."""
+    hand = Hand(
+        seat_order=[("p0", 1000), ("p1", 600)],
+        button_index=0,
+        small_blind=10,
+        big_blind=20,
+        rng=random.Random(3),
+    )
+    hand.apply_action("p0", ActionType.RAISE, 60)
+    hand.apply_action("p1", ActionType.RAISE, 200)
+    hand.apply_action("p0", ActionType.CALL)
+    # first betting round after the flop and the third hole card
+    assert hand.current_actor_id == "p1"
+    hand.apply_action("p1", ActionType.ALL_IN)
+    assert {ActionType.FOLD, ActionType.CALL} <= set(hand.legal_actions("p0"))
+    hand.apply_action("p0", ActionType.CALL)
+    assert hand.current_actor_id is None
+    assert hand.is_complete
+    assert len(hand.community_cards) == 5
+    assert sum(hand.result.payouts.values()) == 1200
+    assert sum(hand.final_stacks().values()) == 1600
+
+
+def test_small_blind_all_in_for_less_than_the_big_blind_runs_out():
+    """Heads-up, the small blind moves all in for less than the big blind:
+    the big blind owes nothing and has nobody to raise, so the hand runs out."""
+    hand = Hand(
+        seat_order=[("p0", 15), ("p1", 1000)],
+        button_index=0,
+        small_blind=10,
+        big_blind=20,
+        rng=random.Random(5),
+    )
+    assert hand.current_actor_id == "p0"
+    hand.apply_action("p0", ActionType.ALL_IN)
+    assert hand.is_complete
+    assert len(hand.community_cards) == 5
+    assert sum(hand.final_stacks().values()) == 1015
+
+
+def test_three_handed_two_all_ins_called_runs_out():
+    hand = Hand(
+        seat_order=[("p0", 1000), ("p1", 300), ("p2", 500)],
+        button_index=0,
+        small_blind=10,
+        big_blind=20,
+        rng=random.Random(9),
+    )
+    assert hand.current_actor_id == "p0"
+    hand.apply_action("p0", ActionType.CALL)
+    hand.apply_action("p1", ActionType.ALL_IN)
+    hand.apply_action("p2", ActionType.ALL_IN)
+    hand.apply_action("p0", ActionType.CALL)
+    assert hand.is_complete
+    assert len(hand.community_cards) == 5
+    assert sum(hand.final_stacks().values()) == 1800
