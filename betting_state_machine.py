@@ -118,7 +118,9 @@ class BettingRound:
     A street is complete when every player who is still in the hand and
     not all-in has acted at least once AND has either matched the current
     bet or folded. (Standard "action closes when it gets back around with
-    no outstanding raise" rule.)
+    no outstanding raise" rule.) It is also complete when only one player
+    still has chips and owes nothing: everyone else is all-in, so there is
+    nobody to bet against.
     """
 
     street: Street
@@ -315,6 +317,10 @@ class BettingRound:
             return True  # everyone else folded -- hand is over, not just the street
         if not contenders:
             return True  # everyone left is all-in -- no more betting possible
+        if len(contenders) == 1 and contenders[0].committed_this_street == self.current_bet:
+            # One player still has chips and owes nothing; everyone else in
+            # the hand is all-in, so nobody could answer a bet (Dec 2026 audit).
+            return True
         for p in contenders:
             if not p.has_acted_this_street:
                 return False
