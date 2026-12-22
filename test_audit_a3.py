@@ -471,3 +471,15 @@ def test_security_headers_are_sent_and_api_docs_are_off():
             assert name in headers, (path, name)
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
+
+
+def test_a_full_raise_still_reopens_the_betting_when_a_short_all_in_follows_it():
+    """The bettor has not answered the full raise yet, so a later short all-in must not take their re-raise away."""
+    players = [PlayerState("p0", 1000), PlayerState("p1", 1000), PlayerState("p2", 35)]
+    r = BettingRound(Street.FLOP_BETTING, players, ["p0", "p1", "p2"], big_blind=10)
+    r.apply_action(Action("p0", A.BET, 10))
+    r.apply_action(Action("p1", A.RAISE, 30))
+    r.apply_action(Action("p2", A.ALL_IN))
+    assert A.RAISE in r.legal_actions("p0")
+    r.apply_action(Action("p0", A.CALL))
+    assert r.legal_actions("p1") == [A.FOLD, A.CALL]   # p1 made the raise; 5 more reopens nothing

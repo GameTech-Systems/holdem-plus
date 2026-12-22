@@ -35,7 +35,12 @@ def worker(jobs, out, base):
     dst = tempfile.mkdtemp(prefix="hp-a3-", dir=base)
     repo = os.path.join(dst, "repo")
     shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", "docs", "tools", ".claude", ".pytest_cache"))
-    run = lambda: subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"], cwd=repo, capture_output=True, text=True, timeout=300)
+    def run():
+        try:
+            return subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"], cwd=repo,
+                                  capture_output=True, text=True, timeout=300)
+        except subprocess.TimeoutExpired:
+            return None                  # the suite hung: the bug shows, but no test reports it
     while True:
         try:
             i, m = jobs.get_nowait()
@@ -53,10 +58,15 @@ def worker(jobs, out, base):
         open(path, "w").write(orig.replace(m[1], m[2]))
         r = run()
         open(path, "w").write(orig)
+        if r is None:
+            out[i] = f"HUNG      {m[0]:26} {m[3]}"
+            continue
         failed = next((l[7:90] for l in r.stdout.splitlines() if l.startswith("FAILED")), "")
         out[i] = f"{'CAUGHT' if failed else 'SURVIVED' if r.returncode == 0 else 'ERROR':9} {m[0]:26} {m[3]:58} {failed.split(' - ')[0]}"
 
 
+# Cached bytecode can outlive a restored file (same second, same size) and make a later mutation look caught.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 jobs, out = queue.Queue(), {}
 for job in enumerate([None, *M]):
     jobs.put(job)
