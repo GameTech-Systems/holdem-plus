@@ -96,8 +96,10 @@ played is all in before the flop, position and fold equity are modelled exactly 
   opener's average range and the later players' average calls, and the opener best-responds to the average calls.
   60 rounds of 4,000 deals per hand. A hand is in a final range when its weight is at least one half. Each random
   stream is seeded from (seed, stack, table size, seat, hand, round), so thread count does not change the output.
-- **Simplifications.** A caller decides as if nobody after them will call too (the opener's result does count every
-  caller). Cards held by players who folded before the opener are not removed. Chip EV only: no ICM, no antes.
+- **Simplifications.** Each player behind the opener has one calling range, a best response computed as if every
+  player before them had folded; players still to act after them are counted, at their average calling ranges. The
+  same range is used when someone has already called, where a real player should be tighter (the opener's result
+  counts every caller). Cards held by players who folded before the opener are not removed. Chip EV only: no ICM, no antes.
 - **Check.** `--holdem` runs the same model on plain Hold'em. Heads-up it lands within about a point of published
   equilibrium charts (10bb: small blind 57.5% vs 58.7%, big blind calls 37.3% vs 37.6%; 20bb: 40.0% vs 40%).
   `fold_equity_check.py` reruns that and checks `static/fold-equity.json`; `run_checks.sh sim` calls it.

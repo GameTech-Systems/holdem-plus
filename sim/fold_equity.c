@@ -12,7 +12,9 @@
  *   - Callers and the opener see all the cards (flop, a plus card each, turn, river) and the best hand wins.
  *   - Position is who is still to act behind the opener, the blinds' dead money and their cheaper calls.
  *   - The players behind hold random cards (the hands of players who folded before the opener are not removed).
- *   - A caller decides as if heads-up against the opener's range; the opener's result counts every caller.
+ *   - Each player behind has one calling range, a best response computed as if every player before them had folded
+ *     (later players are counted at their average calls). It is also used when someone has already called, so
+ *     over-calls are looser than they should be. The opener's result counts every caller.
  * Ranges come from fictitious play: each round, callers best-respond to the opener's average strategy so far and
  * the opener best-responds to the callers' average strategy; each side's average then absorbs the new response.
  * A hand is in a final range when it was the best response in at least half the rounds.
