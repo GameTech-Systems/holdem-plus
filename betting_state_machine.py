@@ -119,8 +119,8 @@ class BettingRound:
     not all-in has acted at least once AND has either matched the current
     bet or folded. (Standard "action closes when it gets back around with
     no outstanding raise" rule.) It is also complete when only one player
-    still has chips and owes nothing: everyone else is all-in, so there is
-    nobody to bet against.
+    still has chips and has already put in as much as anyone else still in
+    the hand: everyone else is all-in, so there is nobody to bet against.
     """
 
     street: Street
@@ -132,8 +132,8 @@ class BettingRound:
     big_blind: int = 0
     # Players who may only call or fold: they had already acted when an
     # all-in for less than a full raise came in, which does not reopen the
-    # betting for them (standard rule; TDA Rule 43). Cleared by the next
-    # full bet or raise.
+    # betting for them (TDA Rule 49 in the current edition). Cleared by the
+    # next full bet or raise.
     raise_closed: Set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
@@ -232,10 +232,10 @@ class BettingRound:
             if increment >= self.min_raise:
                 self.min_raise = increment
                 self.raise_closed = set()
-            elif before > 0:
-                # The big blind's short all in on its preflop option is an
-                # incomplete raise; an opening all in below the minimum bet
-                # on a fresh street leaves everyone free to raise.
+            else:
+                # An all in below the minimum (an opening bet, or the big
+                # blind's short raise on its preflop option) does not
+                # reopen the betting -- the same as when sent as ALL_IN.
                 self._close_raising_for_those_who_acted(player.player_id)
             self._reset_others_acted_flag(except_player=player.player_id)
 
@@ -317,9 +317,11 @@ class BettingRound:
             return True  # everyone else folded -- hand is over, not just the street
         if not contenders:
             return True  # everyone left is all-in -- no more betting possible
-        if len(contenders) == 1 and contenders[0].committed_this_street == self.current_bet:
-            # One player still has chips and owes nothing; everyone else in
-            # the hand is all-in, so nobody could answer a bet (Dec 2026 audit).
+        if len(contenders) == 1 and contenders[0].committed_this_street >= max(
+                p.committed_this_street for p in self.active_players() if p is not contenders[0]):
+            # One player still has chips and has matched everyone else in the
+            # hand, who are all all-in, so nobody could answer a bet. (With a
+            # short big blind current_bet can be higher than any of them put in.)
             return True
         for p in contenders:
             if not p.has_acted_this_street:

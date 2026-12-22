@@ -16,7 +16,9 @@ Scope, deliberately:
     betting_state_machine.py / side_pots.py. This module only answers
     "who is sitting where, and does the seating need to change."
   - Player moves happen immediately on elimination, as a discrete event
-    between hands. Real rooms sometimes delay a move until the moved
+    between hands. Tables that are mid-hand are passed as `busy`: nobody is
+    moved off them until a later rebalance, though they can receive a player
+    (who is dealt in from the next hand). Real rooms sometimes delay a move until the moved
     player's next big blind to avoid mid-orbit disruption -- that's a
     presentation-layer/scheduling nuance to layer on top of this later,
     not a change to the underlying balancing logic.
@@ -29,7 +31,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Collection, Dict, List, Optional
 
 
 # A table is considered unbalanced once the gap between its player count
@@ -170,10 +172,11 @@ def eliminate_player(
     state: TournamentState,
     player_id: str,
     rng: Optional[random.Random] = None,
+    rebalance_after: bool = True,
 ) -> int:
     """
     Marks a player eliminated, vacates their seat, assigns their finishing
-    position, and triggers rebalancing. Returns the finish position
+    position, and (unless the caller will do it) triggers rebalancing. Returns the finish position
     assigned (1 = tournament winner, higher numbers = earlier bust-outs).
 
     Does not itself decide when a player should be eliminated (that's a
@@ -195,7 +198,8 @@ def eliminate_player(
     player.table_id = None
     player.seat_number = None
 
-    rebalance(state, rng=rng)
+    if rebalance_after:
+        rebalance(state, rng=rng)
     return finish_position
 
 
@@ -224,24 +228,31 @@ def finalize_tournament(state: TournamentState) -> str:
 # Rebalancing
 # ---------------------------------------------------------------------------
 
-def rebalance(state: TournamentState, rng: Optional[random.Random] = None) -> None:
+def rebalance(
+    state: TournamentState,
+    rng: Optional[random.Random] = None,
+    busy: Collection[str] = (),
+) -> None:
     """
     Repeatedly breaks tables that are no longer needed and moves players
     to even out table sizes, until the seating is stable:
       - no table can be broken (i.e. the field no longer fits in one
         fewer table at target_table_size), and
       - no two active tables differ in player count by more than 1.
+
+    Nobody is moved off a table listed in `busy` (mid-hand), so with busy
+    tables the result can be uneven until they are passed again as idle.
     """
     rng = rng or random.Random()
     max_iterations = 10 * (len(state.players) + 1)
 
     for _ in range(max_iterations):
-        table_to_break = _table_that_should_break(state)
+        table_to_break = _table_that_should_break(state, busy)
         if table_to_break is not None:
             _break_table(state, table_to_break, rng)
             continue
 
-        if _balance_step(state, rng):
+        if _balance_step(state, rng, busy):
             continue
 
         return  # stable: nothing left to break or balance
@@ -252,7 +263,7 @@ def rebalance(state: TournamentState, rng: Optional[random.Random] = None) -> No
     )
 
 
-def _table_that_should_break(state: TournamentState) -> Optional[str]:
+def _table_that_should_break(state: TournamentState, busy: Collection[str] = ()) -> Optional[str]:
     active = state.active_tables()
     if len(active) <= 1:
         return None
@@ -262,8 +273,8 @@ def _table_that_should_break(state: TournamentState) -> Optional[str]:
     if total_active_players > remaining_table_capacity:
         return None  # field doesn't fit in one fewer table yet
 
-    smallest = min(active, key=lambda t: (t.player_count(), t.table_id))
-    return smallest.table_id
+    smallest = min(active, key=lambda t: (t.player_count(), t.table_id in busy, t.table_id))
+    return None if smallest.table_id in busy else smallest.table_id
 
 
 def _break_table(state: TournamentState, table_id: str, rng: random.Random) -> None:
@@ -298,15 +309,16 @@ def _table_with_fewest_players(
     return min(candidates, key=lambda t: (t.player_count(), t.table_id))
 
 
-def _balance_step(state: TournamentState, rng: random.Random) -> bool:
+def _balance_step(state: TournamentState, rng: random.Random, busy: Collection[str] = ()) -> bool:
     """Moves a single player from the fullest to the emptiest active table
     if they differ by BALANCE_THRESHOLD or more. Returns True if a move
     was made (caller should re-check for further imbalance/breaks)."""
     active = state.active_tables()
-    if len(active) < 2:
+    idle = [t for t in active if t.table_id not in busy]
+    if len(active) < 2 or not idle:
         return False
 
-    fullest = max(active, key=lambda t: (t.player_count(), t.table_id))
+    fullest = max(idle, key=lambda t: (t.player_count(), t.table_id))
     emptiest = min(active, key=lambda t: (t.player_count(), t.table_id))
 
     if fullest.table_id == emptiest.table_id:

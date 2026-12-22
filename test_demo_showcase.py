@@ -77,7 +77,8 @@ def test_rabbit_hunt_showcase_sam_folds_on_the_turn():
 def test_rabbit_hunt_showcase_rio_wins_uncontested():
     demo = _build_rabbit_hunt_showcase()
     result = [e for e in demo.events if e.kind == "hand_result"][0]
-    assert result.payouts == {"Rio": 10}
+    # 2 chips each were called; Rio's uncalled 6 goes back, it is not "won"
+    assert result.payouts == {"Rio": 4}
 
 
 def test_rabbit_hunt_showcase_reveals_a_river_card():
