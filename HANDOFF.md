@@ -1,19 +1,25 @@
 # Hold'em Plus: Session Handoff
 
 Current state only. Stable orientation is in `ORIENTATION.md`; the backlog is in `POLISH_PLAN.md`; the audit
-records are `docs/AUDIT_2026-11.md` and `docs/AUDIT_2026-12.md`. Older session write-ups (the Phase 0.5c reveal-sequence notes, the first
+records are `docs/AUDIT_2026-11.md`, `docs/AUDIT_2026-12.md` and `docs/AUDIT_2026-12_A3.md`. Older session write-ups (the Phase 0.5c reveal-sequence notes, the first
 audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-18): audit rounds A1 and A2 (ledger S19, S20)
+## 0. Latest session (2026-12-22): audit round A3 (ledger S21)
 
-Claude Code audit of the whole repo against the GameTech audit checklist; record in `docs/AUDIT_2026-12.md`; the detailed round A1 verdicts per item (written before the fixes) are in
-`docs/AUDIT_2026-12_A1.md`, with the evidence scripts in `tools/audit_a1/`.
-Fixed: guest tokens (a public player_id used to be enough to read that player's hole cards and act for them),
-live shuffles on `random.SystemRandom`, minimum bet and short all-in reopening rules, WebSocket limits and bad
-messages, a push-or-fold wording overclaim, and tests that let planted bugs through. 287 tests pass;
-`run_checks.sh sim` and `sizes` pass; the browser pass is clean. Next: A3, the outside LLM audit (Duke sends it).
+Claude Code rechecked the A1 verdicts and A2 fixes; record in `docs/AUDIT_2026-12_A3.md`, probes in `tools/audit_a3/`.
+**Nothing was fixed in this session. `main` has a P0 bug:** since PR 7 a table freezes for good when a blind puts a
+short stack all in with nobody left to act (`api.py` never settles a hand that is complete as it is dealt). It also makes
+`test_three_handed_shallow_stacks_...` fail about one run in five, so a red pytest run may be this and not your change.
+Next worst: the Rabbit Runner fee comes back after the next hand, multi-table play breaks chip totals (blocks S16), two
+betting-rule gaps, and one wrong sentence about the short-stack model in the guide. Hidden cards, payouts and all
+published numbers hold. This round was not an outside review. Next: S22, round A4, starting with findings 1 and 2.
+
+## 0.1 Earlier session (2026-12-18): audit rounds A1 and A2 (ledger S19, S20)
+
+Record in `docs/AUDIT_2026-12.md`, A1 verdicts in `docs/AUDIT_2026-12_A1.md`. Fixed: guest tokens, `SystemRandom`,
+minimum bet and reopening rules, WebSocket limits, test gaps. A3 found some of these only partly fixed.
 
 ## 0a0. Earlier session (2026-12-17, later): ledger step S18, short-stack fold-equity model
 
@@ -89,8 +95,8 @@ For older sessions see git history.
 
 ## 1. Do these next, in order
 
-1. Merge pull request #3; Render deploys `main`. Then the owner's click-through on a real phone and laptop
-   (ledger S2), using `docs/BROWSER_PASS_2026-12.md` as the checklist.
+1. Ledger S22 (audit round A4): fix the A3 findings in the order listed, the frozen table first. Then the owner's
+   click-through on a real phone and laptop (ledger S2), using `docs/BROWSER_PASS_2026-12.md` as the checklist.
 2. Decide hosting (paid always-on, free with a waking-up screen, or Fly.io); cold starts and lost tables on
    restart stay until then, and persistence (S16) only if partners ask for longer trials.
 3. The outside-model audit round (S5, then S15 before any pitch) needs the owner to run or provide access to the
