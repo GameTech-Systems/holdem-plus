@@ -15,7 +15,7 @@ c = TestClient(api.app, raise_server_exceptions=False)         # an outsider: kn
 own = GuestClient(api.app, raise_server_exceptions=False)      # the players themselves: sends their tokens
 
 def setup(n=2):
-    ids = [c.post("/guest", json={"display_name": f"P{i}"}).json()["player_id"] for i in range(n)]
+    ids = [own.post("/guest", json={"display_name": f"P{i}"}).json()["player_id"] for i in range(n)]
     t = c.post("/tables", json={"max_seats": 6, "starting_stack": 100}).json()["table_id"]
     for i in ids: own.post(f"/tables/{t}/join", json={"player_id": i})
     own.post(f"/tables/{t}/start", json={"player_id": ids[0]})
@@ -40,12 +40,12 @@ r = c.post(f"/tables/{t2}/actions", json={"player_id": "nobody", "action_type": 
 print("H4 unknown id action:", r.status_code, r.text[:80])
 # start someone else's table, anyone can
 t3 = c.post("/tables", json={"max_seats": 4, "starting_stack": 100}).json()["table_id"]
-g1 = c.post("/guest", json={}).json()["player_id"]; g2 = c.post("/guest", json={}).json()["player_id"]
+g1 = own.post("/guest", json={}).json()["player_id"]; g2 = own.post("/guest", json={}).json()["player_id"]
 own.post(f"/tables/{t3}/join", json={"player_id": g1}); own.post(f"/tables/{t3}/join", json={"player_id": g2})
 print("H4 /start needs no identity:", c.post(f"/tables/{t3}/start").status_code)
 # join full table
 t4 = c.post("/tables", json={"max_seats": 2, "starting_stack": 100}).json()["table_id"]
-gs = [c.post("/guest", json={}).json()["player_id"] for _ in range(3)]
+gs = [own.post("/guest", json={}).json()["player_id"] for _ in range(3)]
 codes = [own.post(f"/tables/{t4}/join", json={"player_id": g}).status_code for g in gs]
 print("H4 join full table codes:", codes)
 # list tables? 

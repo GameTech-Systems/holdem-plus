@@ -17,10 +17,27 @@ That means:
   exist." This isn't a rate-limit tuning knob, it's a correctness
   requirement until someone replaces that in-memory state with Redis/DB
   (see HANDOFF.md Section 4).
-- **A restart wipes every table.** Deploys, crashes, and (on free tiers)
-  idle-timeout scale-to-zero all restart the process, which loses
-  everything. Fine for a demo link people click into fresh; not fine if
-  you need tables to survive a redeploy.
+- **A restart wipes every table** unless you turn persistence on (below).
+  Deploys, crashes, and (on free tiers) idle-timeout scale-to-zero all
+  restart the process.
+
+## Keeping games across restarts
+
+Set `HOLDEM_PLUS_DB` to a file on a disk that outlives the process, for
+example `HOLDEM_PLUS_DB=/data/holdem.db`. Guests, tables and hand history are
+written after every change and read back at startup; `/health` then reports
+`"persistence": true`.
+
+- The disk is what matters. **Render's free plan gives each start a fresh
+  disk**, so setting the variable there keeps nothing across sleeps or
+  deploys. It needs a paid Render disk, or a Fly.io volume: create one, mount
+  it in `fly.toml` with a `[mounts]` section (`source`, `destination =
+  "/data"`), and set the variable under `[env]`.
+- It is a copy for restarts, not a shared store: still one worker, one instance.
+- The file holds the hidden cards of hands in progress. Treat it like the
+  server's memory: private, never committed, never shared.
+- After a deploy that changes what is stored, tables written by the older code
+  are dropped at startup and logged.
 
 ## Why I (the assistant) can't just deploy this myself
 

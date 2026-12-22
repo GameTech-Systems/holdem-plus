@@ -664,6 +664,10 @@ class Tournament:
         live = next((h for h in self.hands_by_table.values() if h.has_player(player_id)), None)
         if live is None:
             chips = self.stacks[player_id]
+            # Possible between hands, or while waiting at a second table.
+            info = self.state.players[player_id]
+            if not info.eliminated and not self.is_complete() and 0 < chips <= finished.small_blind:
+                raise OrchestratorError("The fee would take your last chip while you are still in the game")
         else:
             chips = live.chips_behind(player_id)
             if not live.has_folded(player_id) and chips <= finished.small_blind:

@@ -6,18 +6,19 @@ PokerTH web client) or a bot can play without importing any Python.
 
 Scope, deliberately, for a fake-money v1 demo:
 
-  - Single-table games only. A "table" here maps 1:1 onto a Tournament
-    created with max_table_size == the table's seat count, which always
-    produces exactly one internal table ("T1"). Tournament already
-    supports multi-table balancing for later; this API just doesn't
-    route across tables yet -- see the handoff doc for that seam.
-  - Fully in-memory. No database, no persistence across restarts, no
-    auth beyond an opaque guest player_id the client holds onto. Fine
-    for a public demo; NOT fine for anything with real stakes.
+  - The `table_id` in a URL names one game: a Tournament. By default it
+    is a single table. Created with `table_size` smaller than
+    `max_seats`, it is spread over several tables ("T1", "T2", ...) that
+    are balanced and broken as players bust out. The URLs do not change:
+    a seated player is always shown, and acts at, the table they are on,
+    and anyone can look at another one with `?table=T2`.
+  - State lives in memory. Set HOLDEM_PLUS_DB to a file to also keep a
+    copy on disk that is read back after a restart (persistence.py).
+    No auth beyond an opaque guest player_id and its token. Fine for a
+    public demo; NOT fine for anything with real stakes.
   - Must run as a single process / single worker: state lives in
-    module-level dicts, not a shared store. A real deployment needs
-    something like Redis or a DB behind TableSession before running more
-    than one worker or more than one machine.
+    module-level dicts, and the file is a backup of them, not a shared
+    store. Running more than one worker or machine needs a real one.
   - No reconnect/session-resume story beyond REST polling: a dropped
     WebSocket loses the live push channel, but GET /tables/{id}/state
     still works, and the player's seat/stack/hand aren't affected by a
@@ -31,13 +32,15 @@ Run locally with:  uvicorn api:app --reload
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import random
 import secrets
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
@@ -45,6 +48,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 import demo_limits
+import persistence
 from analytics import (
     AnalyticsLog,
     build_hand_record,
@@ -58,7 +62,8 @@ from orchestrator import Hand, HandResult, OrchestratorError, RunoutStep, Tourna
 from poker_types import Card
 from tournament_structure import generate_default_schedule
 
-INTERNAL_TABLE_ID = "T1"  # Tournament's internal table id when max_table_size == seat count
+FIRST_TABLE = "T1"  # the only table of a single-table game
+log = logging.getLogger("holdem_plus")
 
 # Per-table cap on retained hand-history entries -- a memory bound for a
 # demo table left running a long time, not a meaningful limit in
@@ -187,6 +192,8 @@ class HandHistoryEntry:
     # (a finished hand never changes), so reading the log evaluates no cards.
     # The rabbit hunt below is added on each read.
     view: dict = field(default_factory=dict)
+    seq: int = 0          # order of completion within the game
+    table: str = FIRST_TABLE
     # None until/unless a rabbit hunt is actually used on this hand --
     # see _record_rabbit_hunt_in_history(). Once set, it's permanent:
     # unlike last_completed_hand (which moves on the instant a further
@@ -197,76 +204,178 @@ class HandHistoryEntry:
 
 
 @dataclass
+class FinishedHand:
+    """
+    A finished hand kept alive while it is the latest one for a table or for
+    a player: `hand` is the engine's Hand object itself, which /rabbit-hunt
+    needs (Tournament.complete_hand() only keeps the result), and
+    `hand.result` is what `last_hand` on /state describes.
+    """
+    hand: Hand
+    number: int                      # the hand's label, given when it was dealt
+    seq: int                         # order of completion within the game
+    table: str
+    previous_number: Optional[int]   # the hand finished before it at the same table
+    descriptions: Dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
 class TableSession:
+    """One game as the API knows it: a single table, or several (see Tournament)."""
     table_id: str
-    max_seats: int
+    max_seats: int                   # players the game holds
     starting_stack: int
     player_ids: List[str] = field(default_factory=list)
     status: str = "waiting"  # waiting | in_progress | complete
     tournament: Optional[Tournament] = None
     connections: Dict[WebSocket, Optional[str]] = field(default_factory=dict)
+    watching: Dict[WebSocket, str] = field(default_factory=dict)  # sockets that asked for one table
+    sent: Dict[WebSocket, dict] = field(default_factory=dict)     # what each socket was last sent
     owner: str = ""                      # client address that created it (per-visitor table cap)
     votes: Dict[str, bool] = field(default_factory=dict)  # one thumbs vote per seated player
-    # The most recently finished hand at this table, kept around so a
-    # client can see what happened even after the next hand has already
-    # been dealt (see HANDOFF.md Bug 2 -- complete_hand() used to run,
-    # then the next deal would immediately overwrite
-    # hands_by_table["T1"] with a new Hand before anything was ever sent
-    # to a client, so the finished hand's payouts/showdown were computed
-    # correctly but never actually reached anyone). Persisted here
-    # (rather than sent as a one-off message only) so it survives a
-    # missed broadcast, a fresh GET /state, or a WS reconnect a moment
-    # later, not just the exact instant the hand completed.
-    last_hand_result: Optional[HandResult] = None
-    # The actual just-finished Hand object (not just its HandResult),
-    # kept alive for exactly as long as last_hand_result above so
-    # /rabbit-hunt has something to call .rabbit_hunt() on (see
-    # HANDOFF.md Bug 3 -- Tournament.complete_hand() deletes the Hand
-    # from hands_by_table and only ever returns/keeps its HandResult, so
-    # rabbit_hunt() -- a method on the live Hand, needing its mutable
-    # PlayerState/rabbit_hunts bookkeeping -- had no object left to run
-    # against by the time any client could ever call the endpoint; a
-    # replacement hand is dealt synchronously in the same request that
-    # completed the old one, so there is no timing window in which
-    # _current_hand() could still return it). Same "most recent only"
-    # lifetime/limitation as last_hand_result: once a further hand
-    # completes, this reference moves on and the previous rabbit-hunt
-    # window is gone, matching how last_hand_result already behaves.
-    last_completed_hand: Optional[Hand] = None
+    # The latest finished hand of each table, and of each player who was
+    # dealt into one. A player moved to another table still sees (and can
+    # rabbit hunt) their own last hand until a newer one finishes there.
+    last_by_table: Dict[str, FinishedHand] = field(default_factory=dict)
+    last_by_player: Dict[str, FinishedHand] = field(default_factory=dict)
+    live_numbers: Dict[str, int] = field(default_factory=dict)    # table -> number of the hand in progress
+    hands_dealt: int = 0
     # Wall-clock time.time() the table was started, used to keep the
     # Tournament's blind clock in sync with real elapsed time -- see
     # _sync_tournament_clock() below and HANDOFF.md's "blind clock never
     # advances" finding. None until /start actually runs.
     started_at: Optional[float] = None
-    # Per-table instrumentation log (hands/hour, pot-vs-blinds, showdown
+    # Per-game instrumentation log (hands/hour, pot-vs-blinds, showdown
     # frequency, hand-strength distribution, player-reported excitement)
-    # -- see analytics.py. Populated one HandRecord at a time, right
-    # after each hand completes, from both the REST action handler and
-    # the WebSocket handler (the two places a hand can finish).
+    # -- see analytics.py. One HandRecord per finished hand.
     analytics: AnalyticsLog = field(default_factory=AnalyticsLog)
     # Persistent, human-readable hand log -- see HandHistoryEntry above
-    # for how this differs from last_hand_result/last_completed_hand and
-    # from analytics. Bounded at MAX_HAND_HISTORY entries (oldest
-    # dropped first); hands_completed is the true lifetime count and
-    # keeps incrementing even past that bound, so hand numbering never
-    # resets or repeats even once older entries have aged out.
+    # for how this differs from the last-hand records and from analytics.
+    # Bounded at MAX_HAND_HISTORY entries (oldest finished dropped first);
+    # hands_completed is the true lifetime count.
     hand_history: List[HandHistoryEntry] = field(default_factory=list)
     hands_completed: int = 0
     # Last time anyone read or changed this table (REST or WebSocket);
     # tables idle longer than demo_limits.TABLE_IDLE_SECONDS are removed.
     last_activity: float = field(default_factory=time.time)
+    # What has changed in the history since the last write to disk.
+    unsaved_hands: set = field(default_factory=set)
+    dropped_hands: set = field(default_factory=set)
+    saved_records: int = 0
+    table_size: int = 0              # seats at each table; 0 means max_seats (one table)
+
+    def __post_init__(self) -> None:
+        self.table_size = self.table_size or self.max_seats
+
+    def _latest(self) -> Optional[FinishedHand]:
+        return max(self.last_by_table.values(), key=lambda f: f.seq, default=None)
+
+    @property
+    def last_completed_hand(self) -> Optional[Hand]:
+        latest = self._latest()
+        return latest.hand if latest else None
+
+    @property
+    def last_hand_result(self) -> Optional[HandResult]:
+        latest = self._latest()
+        return latest.hand.result if latest else None
 
 
 GUESTS: Dict[str, str] = {}          # player_id -> display_name
 GUEST_CREATED: Dict[str, float] = {}  # player_id -> time.time() at creation
-# player_id -> secret guest token. A player_id is public (every viewer sees
-# the seated ids in /state), so it cannot double as the credential: the
-# token, returned only to the browser that created the guest, is what
+# player_id -> SHA-256 of the secret guest token. A player_id is public (every
+# viewer sees the seated ids in /state), so it cannot double as the credential:
+# the token, returned only to the browser that created the guest, is what
 # proves "this request is that player" for hole cards and actions.
-GUEST_TOKENS: Dict[str, str] = {}
+GUEST_TOKEN_HASHES: Dict[str, str] = {}
 TABLES: Dict[str, TableSession] = {}  # table_id -> TableSession
 STARTED_AT = time.time()
 RATE_LIMITER = demo_limits.RateLimiter()
+STORE: Optional[persistence.Store] = persistence.open_from_env()
+
+# What of a TableSession goes to disk. Connections are live sockets, `owner` is
+# a client address, and the history and analytics have rows of their own.
+_SAVED_FIELDS = (
+    "table_id", "max_seats", "starting_stack", "table_size", "player_ids", "status", "tournament", "votes",
+    "last_by_table", "last_by_player", "live_numbers", "hands_dealt", "hands_completed",
+)
+persistence.register(HandHistoryEntry, FinishedHand)
+
+
+def _save(session: "TableSession") -> None:
+    """
+    Writes a game to disk, if there is a disk to write to. A failed write is
+    logged and the game goes on in memory; what was not written is tried
+    again after the next change.
+    """
+    if STORE is None:
+        session.unsaved_hands.clear()
+        session.dropped_hands.clear()
+        return
+    core = {name: getattr(session, name) for name in _SAVED_FIELDS}
+    core["thumbs"] = (session.analytics.thumbs_up, session.analytics.thumbs_down)
+    # The blind clock must not run while the server is down.
+    core["played_seconds"] = None if session.started_at is None else time.time() - session.started_at
+    records = session.analytics.records
+    try:
+        STORE.save_game(
+            session.table_id,
+            core,
+            hands={e.seq: e for e in session.hand_history if e.seq in session.unsaved_hands},
+            dropped_hands=session.dropped_hands,
+            records=dict(enumerate(records[session.saved_records:], session.saved_records)),
+        )
+    except Exception:
+        log.exception("Could not save table %s", session.table_id)
+        return
+    session.unsaved_hands.clear()
+    session.dropped_hands.clear()
+    session.saved_records = len(records)
+
+
+def _delete_table(table_id: str) -> None:
+    TABLES.pop(table_id, None)
+    if STORE is not None:
+        try:
+            STORE.delete_game(table_id)
+        except Exception:
+            log.exception("Could not delete saved table %s", table_id)
+
+
+def _load_table(table_id: str) -> "TableSession":
+    core, entries, records = STORE.load_game(table_id)
+    if not isinstance(core, dict) or set(core) != {*_SAVED_FIELDS, "thumbs", "played_seconds"}:
+        raise persistence.SnapshotError("The saved table does not match this version of the code")
+    thumbs_up, thumbs_down = core.pop("thumbs")
+    played = core.pop("played_seconds")
+    session = TableSession(**core)
+    session.started_at = None if played is None else time.time() - played
+    session.hand_history = entries[-MAX_HAND_HISTORY:]
+    session.analytics = AnalyticsLog(records=records, thumbs_up=thumbs_up, thumbs_down=thumbs_down)
+    session.saved_records = len(records)
+    return session
+
+
+def _restore() -> None:
+    """
+    Reads every saved guest and game back. A game that cannot be read (written
+    by older code, or damaged) is left out and removed; the rest still load.
+    Idle timers start again, so nothing expires just for the time spent down.
+    """
+    if STORE is None:
+        return
+    for player_id, name, created, token_hash in STORE.guests():
+        GUESTS[player_id] = name
+        GUEST_CREATED[player_id] = created
+        GUEST_TOKEN_HASHES[player_id] = token_hash
+    for table_id in STORE.game_ids():
+        try:
+            TABLES[table_id] = _load_table(table_id)
+        except persistence.SnapshotError as exc:
+            log.warning("Dropping saved table %s: %s", table_id, exc)
+            _delete_table(table_id)
+
+
 
 
 def _cleanup_idle(now: Optional[float] = None) -> None:
@@ -279,13 +388,19 @@ def _cleanup_idle(now: Optional[float] = None) -> None:
     now = time.time() if now is None else now
     for tid in [tid for tid, t in TABLES.items()
                 if not t.connections and now - t.last_activity > demo_limits.TABLE_IDLE_SECONDS]:
-        del TABLES[tid]
+        _delete_table(tid)
     seated = {pid for t in TABLES.values() for pid in t.player_ids}
-    for pid in [pid for pid, created in GUEST_CREATED.items()
-                if pid not in seated and now - created > demo_limits.GUEST_IDLE_SECONDS]:
+    expired = [pid for pid, created in GUEST_CREATED.items()
+               if pid not in seated and now - created > demo_limits.GUEST_IDLE_SECONDS]
+    for pid in expired:
         GUEST_CREATED.pop(pid, None)
         GUESTS.pop(pid, None)
-        GUEST_TOKENS.pop(pid, None)
+        GUEST_TOKEN_HASHES.pop(pid, None)
+    if STORE is not None and expired:
+        try:
+            STORE.delete_guests(expired)
+        except Exception:
+            log.exception("Could not delete expired guests")
 
 
 def _token_from(request) -> Optional[str]:
@@ -294,9 +409,13 @@ def _token_from(request) -> Optional[str]:
     return request.headers.get("x-guest-token") or request.query_params.get("token")
 
 
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8", "surrogateescape")).hexdigest()
+
+
 def _token_ok(player_id: Optional[str], token: Optional[str]) -> bool:
-    expected = GUEST_TOKENS.get(player_id or "")
-    return bool(expected and token and secrets.compare_digest(expected, token))
+    expected = GUEST_TOKEN_HASHES.get(player_id or "")
+    return bool(expected and token and secrets.compare_digest(expected, _hash_token(token)))
 
 
 def _require_guest(player_id: str, request: Request) -> None:
@@ -359,10 +478,56 @@ def _get_table(table_id: str) -> TableSession:
     return session
 
 
-def _current_hand(session: TableSession) -> Optional[Hand]:
+def _current_hand(session: TableSession, table: str = FIRST_TABLE) -> Optional[Hand]:
     if session.tournament is None:
         return None
-    return session.tournament.hands_by_table.get(INTERNAL_TABLE_ID)
+    return session.tournament.hands_by_table.get(table)
+
+
+def _table_number(table: str) -> int:
+    return int(table[1:])
+
+
+def _hand_to_act(session: TableSession, player_id: str) -> Optional[Hand]:
+    """The hand in progress that this player was dealt into, if any. Nobody is
+    moved away from a table in mid-hand, so there is at most one."""
+    if session.tournament is None:
+        return None
+    return next((h for h in session.tournament.hands_by_table.values() if h.has_player(player_id)), None)
+
+
+def _viewed_table(session: TableSession, viewer: Optional[str], asked: Optional[str]) -> Optional[str]:
+    """
+    Which table a viewer is shown: the one they asked for if it exists, else
+    the one they sit at, else (knocked out) the one they last played at, else
+    the first one still going. None before the start.
+    """
+    t = session.tournament
+    if t is None:
+        return None
+    tables = t.state.tables
+    if asked in tables:
+        return asked
+    seat = t.state.players.get(viewer) if viewer else None
+    if seat is not None and seat.table_id in tables:
+        return seat.table_id
+    own = session.last_by_player.get(viewer) if viewer else None
+    if own is not None and own.table in tables:
+        return own.table
+    return min((tid for tid, table in tables.items() if table.player_count()), key=_table_number, default=None)
+
+
+def _last_hand_for(session: TableSession, viewer: Optional[str], table: Optional[str]) -> Optional[FinishedHand]:
+    """
+    The finished hand that `last_hand` describes for this viewer: the newer of
+    their own last one and the last one at the table they are looking at. With
+    one table that is simply the last hand. It is also the only hand they can
+    rabbit hunt on.
+    """
+    if session.status == "complete":
+        return session._latest()
+    found = [f for f in (session.last_by_table.get(table), session.last_by_player.get(viewer)) if f is not None]
+    return max(found, key=lambda f: f.seq, default=None)
 
 
 def _sync_tournament_clock(session: TableSession) -> None:
@@ -399,11 +564,9 @@ def _sync_tournament_clock(session: TableSession) -> None:
         session.tournament.advance_clock(delta)
 
 
-def _record_analytics_for_completed_hand(session: TableSession, hand: Hand, result: HandResult) -> None:
+def _record_analytics_for_completed_hand(session: TableSession, hand: Hand, result: HandResult, table: str) -> None:
     """
-    Builds and stores a HandRecord for a just-completed hand -- called
-    from both the REST action handler and the WebSocket handler (the
-    two places a hand can actually finish), right after
+    Builds and stores a HandRecord for a just-completed hand, right after
     `Tournament.complete_hand()` returns and while `hand` (small_blind/
     big_blind/seat count) and `session.tournament.elapsed_seconds` are
     both still on hand. See analytics.py for what this feeds into.
@@ -415,81 +578,105 @@ def _record_analytics_for_completed_hand(session: TableSession, hand: Hand, resu
         big_blind=hand.big_blind,
         elapsed_seconds=session.tournament.elapsed_seconds,
         num_dealt_in=len(hand.player_states),
+        table_id=table,
     )
     session.analytics.record_hand(record)
 
 
-def _record_hand_history_entry(session: TableSession, hand: Hand, result: HandResult) -> None:
-    """
-    Appends one HandHistoryEntry for a just-completed hand -- called from
-    both the REST action handler and the WebSocket handler, at exactly
-    the same two call sites as _record_analytics_for_completed_hand()
-    above, for the same reason: those are the only two places a hand can
-    actually finish. See HandHistoryEntry's own docstring for what this
-    is for and how it differs from last_hand_result/analytics.
-    """
+def _record_hand_history_entry(
+    session: TableSession, hand: Hand, result: HandResult, number: int, table: str
+) -> HandHistoryEntry:
+    """Appends one HandHistoryEntry for a just-completed hand (see that class)."""
     session.hands_completed += 1
     entry = HandHistoryEntry(
-        hand_number=session.hands_completed,
+        hand_number=number,
         small_blind=hand.small_blind,
         big_blind=hand.big_blind,
         result=result,
+        seq=session.hands_completed,
+        table=table,
     )
     entry.view = _serialize_hand_history_entry(entry)
     session.hand_history.append(entry)
+    session.unsaved_hands.add(entry.seq)
     if len(session.hand_history) > MAX_HAND_HISTORY:
-        session.hand_history.pop(0)
+        session.dropped_hands.add(session.hand_history.pop(0).seq)
+    return entry
+
+
+def _settle_hand(session: TableSession, table: str) -> None:
+    """Books a finished hand: stacks, eliminations and table balancing, then the logs."""
+    t = session.tournament
+    assert t is not None
+    hand = t.hands_by_table[table]
+    number = session.live_numbers.pop(table)
+    result = t.complete_hand(table)
+    t.hand_history.clear()  # the API keeps its own, bounded log
+    _record_analytics_for_completed_hand(session, hand, result, table)
+    entry = _record_hand_history_entry(session, hand, result, number, table)
+    previous = session.last_by_table.get(table)
+    finished = FinishedHand(
+        hand=hand,
+        number=number,
+        seq=entry.seq,
+        table=table,
+        previous_number=previous.number if previous else None,
+        descriptions=entry.view["hand_descriptions"],
+    )
+    session.last_by_table[table] = finished
+    for p in hand.player_states:
+        session.last_by_player[p.player_id] = finished
+    for gone in [tid for tid in session.last_by_table if tid not in t.state.tables]:
+        del session.last_by_table[gone]
 
 
 def _advance_table(session: TableSession) -> None:
     """
-    Records every finished hand and deals the next one, until somebody has a
-    decision or the tournament is over. A hand can be over as it is dealt (a
-    blind puts a player all in and nobody is left to act): no request would
-    ever arrive to settle it, so it has to be settled here.
+    Records every finished hand and deals on every table that can play, until
+    each has a decision open or is waiting for players, or the tournament is
+    over. A hand can be over as it is dealt (a blind puts a player all in and
+    nobody is left to act): no request would ever arrive to settle it, so it
+    has to be settled here.
     """
     t = session.tournament
     assert t is not None
-    while True:
-        hand = _current_hand(session)
-        if hand is not None:
-            if not hand.is_complete:
-                return
-            # Keep the result AND the finished Hand itself: the next deal
-            # replaces hands_by_table["T1"], and /rabbit-hunt and last_hand
-            # still need this one (see TableSession).
-            result = t.complete_hand(INTERNAL_TABLE_ID)
-            session.last_hand_result = result
-            session.last_completed_hand = hand
-            _record_analytics_for_completed_hand(session, hand, result)
-            _record_hand_history_entry(session, hand, result)
+    progressed = True
+    while progressed:
+        progressed = False
+        for table in sorted(t.state.tables, key=_table_number):
+            hand = _current_hand(session, table)
+            if hand is not None and hand.is_complete:
+                _settle_hand(session, table)
+                progressed = True
+            elif hand is None and not t.is_complete() and t.state.tables[table].player_count() >= 2:
+                _sync_tournament_clock(session)
+                t.start_hand(table)
+                session.hands_dealt += 1
+                session.live_numbers[table] = session.hands_dealt
+                progressed = True
+            if progressed:
+                break  # settling can move players and break tables: look again
         if t.is_complete():
             session.status = "complete"
             return
-        _sync_tournament_clock(session)
-        t.start_hand(INTERNAL_TABLE_ID)
 
 
-def _record_rabbit_hunt_in_history(
-    session: TableSession, player_id: str, river: List[Card], cost: int
-) -> None:
-    """
-    Mirrors a successful rabbit hunt into the matching hand_history entry
-    so it's visible in the log later too, not just in the immediate
-    response to the /rabbit-hunt call itself. Always targets
-    hand_history[-1]: rabbit_hunt() only ever operates on
-    last_completed_hand (see that field's docstring on TableSession), so
-    the entry _record_hand_history_entry() appended for that same hand is
-    always the last one in hand_history by the time a rabbit hunt for it
-    can possibly be requested -- the two are set from the same handful of
-    call sites and can't drift apart.
-    """
-    if session.hand_history:
-        session.hand_history[-1].rabbit_hunt = {
-            "player_id": player_id,
-            "river": [str(c) for c in river],
-            "cost": cost,
-        }
+def _rabbit_hunt(session: TableSession, player_id: str) -> Tuple[List[Card], int]:
+    """Sells Rabbit Runner on the hand this player sees as `last_hand`."""
+    table = _viewed_table(session, player_id, None)
+    finished = _last_hand_for(session, player_id, table)
+    if finished is None:
+        raise OrchestratorError("No hand to rabbit hunt on")
+    assert session.tournament is not None
+    # Takes the fee from the chips the player has now, which may already be
+    # in the next hand.
+    river = session.tournament.rabbit_hunt(finished.hand, player_id)
+    cost = finished.hand.rabbit_hunts[player_id]
+    for entry in session.hand_history:
+        if entry.seq == finished.seq:
+            entry.rabbit_hunt = {"player_id": player_id, "river": [str(c) for c in river], "cost": cost}
+            session.unsaved_hands.add(entry.seq)
+    return river, cost
 
 
 # ---------------------------------------------------------------------------
@@ -512,8 +699,9 @@ def _clean_display_name(raw: Optional[str]) -> Optional[str]:
 
 
 class CreateTableRequest(BaseModel):
-    max_seats: int = 10
+    max_seats: int = 10       # players the game holds
     starting_stack: int = 40  # matches the source spec's Simple Format Option
+    table_size: Optional[int] = None  # seats per table; leave out for one table
 
 
 class JoinTableRequest(BaseModel):
@@ -599,12 +787,7 @@ def _showdown_hand_descriptions(result: HandResult) -> Dict[str, str]:
     }
 
 
-def _serialize_hand_result(
-    result: HandResult,
-    hand: Optional[Hand],
-    viewer_player_id: Optional[str],
-    hand_number: Optional[int] = None,
-) -> dict:
+def _serialize_hand_result(finished: FinishedHand, viewer_player_id: Optional[str]) -> dict:
     """Serializes a *finished* hand's outcome for the 'last_hand' field --
     same card-stringification convention as the live 'hand' payload
     below, but there's no viewer-based redaction to do here: every card
@@ -612,46 +795,36 @@ def _serialize_hand_result(
     folded player's hole cards were never added to revealed_hands in the
     first place (see orchestrator.Hand._finalize).
 
-    `hand`, if given, is the actual Hand object this result came from
-    (see TableSession.last_completed_hand) -- used only to compute
-    rabbit_hunt_eligible for the requesting viewer. This is the correct
-    home for that flag: it was previously computed against whatever hand
-    happened to be *currently* in progress, which (per HANDOFF.md Bug 3)
-    is never the hand this eligibility question is actually about.
+    `finished.hand` is the actual Hand object, used to say whether this
+    viewer may still rabbit hunt it.
 
-    `hand_number` (session.hands_completed at the moment this result was
-    recorded -- see _record_hand_history_entry, which increments the
-    same counter this value is read from at exactly the point
-    last_hand_result is set) lets the client unambiguously label which
-    hand this is, e.g. "Hand #6 (previous)". This matters because
-    last_hand_result -- and any rabbit-hunt offer riding along with it --
-    stays visible for the ENTIRE next hand's duration, by design (see
-    TableSession.last_completed_hand's docstring): a viewer can otherwise
-    easily mistake a still-live rabbit-hunt offer for the hand currently
-    on their screen, especially once that live hand's own board has
-    filled up to 5 cards. Cross-referencing against the same hand_number
-    shown in the persistent /tables/{id}/hands log removes that
-    ambiguity instead of changing the underlying eligibility window.
+    `hand_number` lets the client label which hand this is, e.g. "Hand #6
+    (previous)": this payload, and any rabbit-hunt offer on it, stays
+    visible for the whole of the next hand, by design. `table` and
+    `previous_hand_number` tell a client following one table of several
+    whether it missed a hand (numbers there are not consecutive).
 
     `hand_descriptions` and `runout` are the two POLISH_PLAN.md Phase 0.5
-    additions -- see _showdown_hand_descriptions and _serialize_runout
-    above for what each holds and why they're computed the way they are.
+    additions -- see _showdown_hand_descriptions and _serialize_runout.
     """
+    hand = finished.hand
+    result = hand.result
     rabbit_hunt_eligible = (
-        hand is not None
-        and viewer_player_id is not None
+        viewer_player_id is not None
         and hand.is_eligible_for_rabbit_hunt(viewer_player_id)
         and viewer_player_id not in hand.rabbit_hunts
     )
     return {
-        "hand_number": hand_number,
+        "hand_number": finished.number,
+        "previous_hand_number": finished.previous_number,
+        "table": finished.table,
         "is_complete": True,
         "payouts": dict(result.payouts),
         "community_cards": [str(c) for c in result.community_cards],
         "revealed_hands": {
             pid: [str(c) for c in cards] for pid, cards in result.revealed_hands.items()
         },
-        "hand_descriptions": _showdown_hand_descriptions(result),
+        "hand_descriptions": finished.descriptions,
         "folded_players": list(result.folded_players),
         "rabbit_hunt_eligible": rabbit_hunt_eligible,
         "runout": _serialize_runout(result.runout),
@@ -659,8 +832,7 @@ def _serialize_hand_result(
         # (uncalled bets already returned). The client shows these during
         # the all-in reveal so nobody's stack looks as if they never called.
         "stacks_before_payout": {
-            pid: stack - result.payouts.get(pid, 0)
-            + (hand.rabbit_hunts.get(pid, 0) if hand is not None else 0)
+            pid: stack - result.payouts.get(pid, 0) + hand.rabbit_hunts.get(pid, 0)
             for pid, stack in result.final_stacks.items()
         },
     }
@@ -710,6 +882,7 @@ def _serialize_hand_history_entry(entry: HandHistoryEntry) -> dict:
     result = entry.result
     return {
         "hand_number": entry.hand_number,
+        "table": entry.table,
         "small_blind": entry.small_blind,
         "big_blind": entry.big_blind,
         "payouts": dict(result.payouts),
@@ -725,11 +898,43 @@ def _serialize_hand_history_entry(entry: HandHistoryEntry) -> dict:
     }
 
 
-def _serialize_state(session: TableSession, viewer_player_id: Optional[str]) -> dict:
+def _places(session: TableSession) -> Dict[str, int]:
+    """player_id -> finishing place, for everyone who is out (and the winner)."""
+    t = session.tournament
+    if t is None:
+        return {}
+    places = {pid: p.finish_position for pid, p in t.state.players.items() if p.eliminated}
+    if t.is_complete():
+        places.update({pid: 1 for pid in t.state.active_player_ids()})
+    return places
+
+
+def _serialize_state(
+    session: TableSession, viewer_player_id: Optional[str], asked_table: Optional[str] = None
+) -> dict:
+    table = _viewed_table(session, viewer_player_id, asked_table)
+    last = _last_hand_for(session, viewer_player_id, table)
+    t = session.tournament
+    seat = t.state.players.get(viewer_player_id) if t is not None and viewer_player_id else None
     payload: dict = {
         "table_id": session.table_id,
         "status": session.status,
         "max_seats": session.max_seats,
+        "table_size": session.table_size,
+        # The table this payload's `hand` and `stacks` view is about, the one
+        # the viewer sits at, and every table with who is at it.
+        "viewing_table": table,
+        "your_table": seat.table_id if seat is not None else None,
+        "tables": [] if t is None else [
+            {
+                "table": tid,
+                "players": [pid for _, pid in sorted(t.state.tables[tid].occupied_seats().items())],
+                "hand_in_progress": tid in t.hands_by_table,
+            }
+            for tid in sorted(t.state.tables, key=_table_number)
+            if t.state.tables[tid].player_count()
+        ],
+        "places": _places(session),
         "seated_players": list(session.player_ids),
         # player_id -> the name the guest typed, so the client can label
         # seats, turn hints, the last-hand banner and hand history with
@@ -740,24 +945,14 @@ def _serialize_state(session: TableSession, viewer_player_id: Optional[str]) -> 
         # to learn N -- the full log itself is still a separate fetch
         # (GET /tables/{id}/hands), since it can grow arbitrarily long.
         "hands_completed": session.hands_completed,
-        "last_hand": (
-            _serialize_hand_result(
-                session.last_hand_result,
-                session.last_completed_hand,
-                viewer_player_id,
-                session.hands_completed,
-            )
-            if session.last_hand_result is not None
-            else None
-        ),
+        "last_hand": _serialize_hand_result(last, viewer_player_id) if last else None,
     }
 
-    t = session.tournament
     if t is None:
         return payload
 
     payload["stacks"] = dict(t.stacks)
-    hand = _current_hand(session)
+    hand = _current_hand(session, table)
     if hand is None:
         payload["hand"] = None
         return payload
@@ -805,6 +1000,7 @@ def _serialize_state(session: TableSession, viewer_player_id: Optional[str]) -> 
     pot_total = sum(p.committed_total for p in hand.player_states)
 
     payload["hand"] = {
+        "hand_number": session.live_numbers.get(table),
         "small_blind": hand.small_blind,
         "big_blind": hand.big_blind,
         "community_cards": [str(c) for c in hand.community_cards],
@@ -830,11 +1026,16 @@ def health() -> dict:
         "uptime_seconds": int(time.time() - STARTED_AT),
         "open_tables": len(TABLES),
         "max_open_tables": demo_limits.MAX_OPEN_TABLES,
+        "persistence": STORE is not None,
     }
 
 
+# Everything that changes a game, or reads across its tables, is `async def`:
+# it then runs on the one event loop, so no request sees another half done.
+
+
 @app.post("/guest")
-def create_guest(payload: GuestCreateRequest) -> dict:
+async def create_guest(payload: GuestCreateRequest) -> dict:
     _cleanup_idle()
     if len(GUESTS) >= demo_limits.MAX_GUESTS:
         raise HTTPException(503, "The demo has too many guests right now. Please try again later.")
@@ -843,7 +1044,12 @@ def create_guest(payload: GuestCreateRequest) -> dict:
     GUESTS[player_id] = display_name
     GUEST_CREATED[player_id] = time.time()
     token = secrets.token_urlsafe(24)
-    GUEST_TOKENS[player_id] = token
+    GUEST_TOKEN_HASHES[player_id] = _hash_token(token)
+    if STORE is not None:
+        try:
+            STORE.save_guest(player_id, display_name, GUEST_CREATED[player_id], GUEST_TOKEN_HASHES[player_id])
+        except Exception:
+            log.exception("Could not save a guest")
     # The token is shown once, here; send it back as X-Guest-Token (or
     # ?token= on the WebSocket) with every request made as this player.
     return {"player_id": player_id, "display_name": display_name, "token": token}
@@ -861,15 +1067,26 @@ def _make_room_for(client: str) -> None:
     for _ in range(len(mine) - demo_limits.MAX_TABLES_PER_CLIENT + 1):
         if not idle:
             raise HTTPException(429, "You have as many tables open as the demo allows. Close one and try again.")
-        del TABLES[idle.pop(0).table_id]
+        _delete_table(idle.pop(0).table_id)
 
 
 @app.post("/tables")
-def create_table(payload: CreateTableRequest, request: Request) -> dict:
+async def create_table(payload: CreateTableRequest, request: Request) -> dict:
     if payload.max_seats < 2:
         raise HTTPException(400, "max_seats must be at least 2")
-    if payload.max_seats > demo_limits.MAX_SEATS:
-        raise HTTPException(400, f"max_seats can be at most {demo_limits.MAX_SEATS}")
+    size = payload.table_size
+    if size is None:
+        if payload.max_seats > demo_limits.MAX_SEATS:
+            raise HTTPException(
+                400, f"max_seats can be at most {demo_limits.MAX_SEATS} at one table; set table_size for several"
+            )
+        size = payload.max_seats
+    elif not 2 <= size <= demo_limits.MAX_SEATS:
+        raise HTTPException(400, f"table_size must be between 2 and {demo_limits.MAX_SEATS}")
+    elif payload.max_seats > demo_limits.MAX_PLAYERS:
+        raise HTTPException(400, f"max_seats can be at most {demo_limits.MAX_PLAYERS}")
+    elif size < payload.max_seats and size < demo_limits.MIN_MULTI_TABLE_SIZE:
+        raise HTTPException(400, f"table_size must be at least {demo_limits.MIN_MULTI_TABLE_SIZE} for several tables")
     if not demo_limits.MIN_STARTING_STACK <= payload.starting_stack <= demo_limits.MAX_STARTING_STACK:
         raise HTTPException(
             400,
@@ -886,13 +1103,18 @@ def create_table(payload: CreateTableRequest, request: Request) -> dict:
         table_id=table_id,
         max_seats=payload.max_seats,
         starting_stack=payload.starting_stack,
+        table_size=size,
         owner=client,
     )
-    return {"table_id": table_id, "max_seats": payload.max_seats, "starting_stack": payload.starting_stack}
+    _save(TABLES[table_id])
+    return {
+        "table_id": table_id, "max_seats": payload.max_seats, "starting_stack": payload.starting_stack,
+        "table_size": size,
+    }
 
 
 @app.post("/tables/{table_id}/join")
-def join_table(table_id: str, payload: JoinTableRequest, request: Request) -> dict:
+async def join_table(table_id: str, payload: JoinTableRequest, request: Request) -> dict:
     session = _get_table(table_id)
     _require_guest(payload.player_id, request)
     if session.status != "waiting":
@@ -903,11 +1125,12 @@ def join_table(table_id: str, payload: JoinTableRequest, request: Request) -> di
         raise HTTPException(400, "Table is full")
 
     session.player_ids.append(payload.player_id)
+    _save(session)
     return {"table_id": table_id, "seated_players": len(session.player_ids), "max_seats": session.max_seats}
 
 
 @app.post("/tables/{table_id}/start")
-def start_table(table_id: str, payload: StartRequest, request: Request) -> dict:
+async def start_table(table_id: str, payload: StartRequest, request: Request) -> dict:
     session = _get_table(table_id)
     _require_seated(session, payload.player_id, request)
     if session.status != "waiting":
@@ -918,28 +1141,33 @@ def start_table(table_id: str, payload: StartRequest, request: Request) -> dict:
     session.tournament = Tournament.create(
         player_ids=list(session.player_ids),
         starting_stack=session.starting_stack,
-        max_table_size=session.max_seats,
+        max_table_size=session.table_size,
         blind_schedule=generate_default_schedule(),
     )
     session.started_at = time.time()
     session.status = "in_progress"
     _advance_table(session)
+    _save(session)
+    await _broadcast_state(session)
     return {"table_id": table_id, "status": session.status}
 
 
 @app.get("/tables/{table_id}/state")
-def get_state(table_id: str, request: Request, player_id: Optional[str] = None) -> dict:
+async def get_state(
+    table_id: str, request: Request, player_id: Optional[str] = None, table: Optional[str] = None
+) -> dict:
     session = _get_table(table_id)
     if player_id is not None and not _token_ok(player_id, _token_from(request)):
         raise HTTPException(403, "Missing or wrong guest token for this player_id")
-    return _serialize_state(session, player_id)
+    return _serialize_state(session, player_id, table)
 
 
 @app.get("/tables/{table_id}/hands")
-def get_hand_history(table_id: str, limit: int = 50) -> dict:
+async def get_hand_history(table_id: str, limit: int = 50, table: Optional[str] = None) -> dict:
     """
-    The persistent per-hand log -- every hand played at this table (up to
-    MAX_HAND_HISTORY, oldest dropped first), most recent first, each with
+    The persistent per-hand log -- every hand played in this game (up to
+    MAX_HAND_HISTORY, oldest dropped first), most recently finished first,
+    narrowed to one table with `table=T2`, each with
     the board, payouts, any revealed hands, and any rabbit-hunt outcome.
     See HandHistoryEntry's docstring for how this differs from
     `last_hand` on /state (which only ever describes the single most-
@@ -955,13 +1183,16 @@ def get_hand_history(table_id: str, limit: int = 50) -> dict:
     session = _get_table(table_id)
     if limit <= 0:
         raise HTTPException(400, "limit must be positive")
-    recent = session.hand_history[-limit:]
+    entries = session.hand_history
+    if table is not None:
+        entries = [e for e in entries if e.table == table]
+    recent = entries[-limit:]
     return {
         "hands": [{**e.view, "rabbit_hunt": e.rabbit_hunt} for e in reversed(recent)],
         "total_hands_played": session.hands_completed,
         # How many entries are kept (at most MAX_HAND_HISTORY), so a client
         # knows whether asking for a bigger `limit` can return anything more.
-        "hands_retained": len(session.hand_history),
+        "hands_retained": len(entries),
     }
 
 
@@ -969,7 +1200,11 @@ def get_hand_history(table_id: str, limit: int = 50) -> dict:
 async def apply_action(table_id: str, payload: ActionRequest, request: Request) -> dict:
     session = _get_table(table_id)
     _require_guest(payload.player_id, request)
-    hand = _current_hand(session)
+    hand = _hand_to_act(session, payload.player_id)
+    if hand is None and payload.player_id in session.player_ids:
+        raise HTTPException(400, "No betting decision is currently open for you")
+    if hand is None:
+        hand = _current_hand(session)  # not seated: let the engine refuse them
     if hand is None or hand.is_complete:
         raise HTTPException(400, "No betting decision is currently open at this table")
 
@@ -984,6 +1219,7 @@ async def apply_action(table_id: str, payload: ActionRequest, request: Request) 
         raise HTTPException(400, str(exc))
 
     _advance_table(session)
+    _save(session)
 
     await _broadcast_state(session)
     return _serialize_state(session, payload.player_id)
@@ -993,27 +1229,16 @@ async def apply_action(table_id: str, payload: ActionRequest, request: Request) 
 async def rabbit_hunt(table_id: str, payload: RabbitHuntRequest, request: Request) -> dict:
     session = _get_table(table_id)
     _require_guest(payload.player_id, request)
-    # Deliberately NOT _current_hand(session): a rabbit hunt is always
-    # about the hand that just finished, never whatever's currently in
-    # progress (a new hand is dealt synchronously the moment the old one
-    # completes, so _current_hand() would never be the right hand to ask
-    # -- see HANDOFF.md Bug 3).
-    hand = session.last_completed_hand
-    if hand is None:
-        raise HTTPException(400, "No hand to rabbit hunt on")
-
-    assert session.tournament is not None
+    # Deliberately not the hand in progress: a rabbit hunt is always about a
+    # finished hand, and the next one is dealt in the same request.
     try:
-        # Takes the fee from the chips the player has now, which may already
-        # be in the next hand.
-        river = session.tournament.rabbit_hunt(hand, payload.player_id)
+        river, cost = _rabbit_hunt(session, payload.player_id)
     except OrchestratorError as exc:
         raise HTTPException(400, str(exc))
-
-    _record_rabbit_hunt_in_history(session, payload.player_id, river, hand.rabbit_hunts[payload.player_id])
+    _save(session)
 
     await _broadcast_state(session)
-    return {"river": [str(c) for c in river], "cost": hand.rabbit_hunts[payload.player_id]}
+    return {"river": [str(c) for c in river], "cost": cost}
 
 
 @app.get("/tables/{table_id}/analytics")
@@ -1035,7 +1260,7 @@ def get_analytics(table_id: str) -> dict:
 
 
 @app.post("/tables/{table_id}/feedback")
-def submit_feedback(table_id: str, payload: FeedbackRequest, request: Request) -> dict:
+async def submit_feedback(table_id: str, payload: FeedbackRequest, request: Request) -> dict:
     """
     Records a lightweight player-reported excitement signal (thumbs
     up/down) for this table -- the "simple player-reported excitement"
@@ -1049,6 +1274,7 @@ def submit_feedback(table_id: str, payload: FeedbackRequest, request: Request) -
     # One vote per seated player: voting again changes it.
     session.analytics.record_feedback(payload.thumbs_up, replaces=session.votes.get(payload.player_id))
     session.votes[payload.player_id] = payload.thumbs_up
+    _save(session)
     return {"thumbs_up": session.analytics.thumbs_up, "thumbs_down": session.analytics.thumbs_down}
 
 
@@ -1073,7 +1299,9 @@ def get_demo_script() -> dict:
 # ---------------------------------------------------------------------------
 
 @app.websocket("/ws/tables/{table_id}")
-async def table_websocket(websocket: WebSocket, table_id: str, player_id: Optional[str] = None) -> None:
+async def table_websocket(
+    websocket: WebSocket, table_id: str, player_id: Optional[str] = None, table: Optional[str] = None
+) -> None:
     await websocket.accept()
     session = TABLES.get(table_id)
     if session is None:
@@ -1091,8 +1319,12 @@ async def table_websocket(websocket: WebSocket, table_id: str, player_id: Option
         return
 
     session.connections[websocket] = player_id
+    if table is not None:
+        session.watching[websocket] = table
     session.last_activity = time.time()
-    await websocket.send_json({"type": "state", **_serialize_state(session, player_id)})
+    state = _serialize_state(session, player_id, table)
+    session.sent[websocket] = state
+    await websocket.send_json({"type": "state", **state})
 
     client = _client_of(websocket)
     try:
@@ -1114,7 +1346,7 @@ async def table_websocket(websocket: WebSocket, table_id: str, player_id: Option
     except WebSocketDisconnect:
         pass
     finally:
-        session.connections.pop(websocket, None)
+        _forget_socket(session, websocket)
 
 
 def _has_socket_room(session: TableSession, player_id: Optional[str]) -> bool:
@@ -1142,7 +1374,11 @@ async def _handle_ws_message(
     session: TableSession, websocket: WebSocket, player_id: Optional[str], msg: dict
 ) -> None:
     msg_type = msg.get("type")
-    hand = _current_hand(session)
+    hand = None
+    if player_id is not None:
+        hand = _hand_to_act(session, player_id)
+        if hand is None and player_id not in session.player_ids:
+            hand = _current_hand(session)  # not seated: let the engine refuse them
 
     try:
         if msg_type == "action":
@@ -1163,14 +1399,7 @@ async def _handle_ws_message(
         elif msg_type == "rabbit_hunt":
             if player_id is None:
                 raise OrchestratorError("Connect with ?player_id=... to rabbit hunt")
-            completed_hand = session.last_completed_hand
-            if completed_hand is None:
-                raise OrchestratorError("No hand to rabbit hunt on")
-            assert session.tournament is not None
-            river = session.tournament.rabbit_hunt(completed_hand, player_id)
-            _record_rabbit_hunt_in_history(
-                session, player_id, river, completed_hand.rabbit_hunts[player_id]
-            )
+            _rabbit_hunt(session, player_id)
         else:
             raise OrchestratorError(f"Unknown message type: {msg_type!r}")
     except (OrchestratorError, IllegalActionError, KeyError) as exc:
@@ -1178,18 +1407,34 @@ async def _handle_ws_message(
         await websocket.send_json({"type": "error", "message": str(exc)})
         return
 
+    _save(session)
     await _broadcast_state(session)
 
 
+def _forget_socket(session: TableSession, websocket: WebSocket) -> None:
+    session.connections.pop(websocket, None)
+    session.watching.pop(websocket, None)
+    session.sent.pop(websocket, None)
+
+
 async def _broadcast_state(session: TableSession) -> None:
+    """Sends each socket its view, if that changed: play at one table does not
+    redraw the screens of another."""
     dead: List[WebSocket] = []
     for ws, viewer in list(session.connections.items()):
+        state = _serialize_state(session, viewer, session.watching.get(ws))
+        if state == session.sent.get(ws):
+            continue
+        session.sent[ws] = state
         try:
-            await ws.send_json({"type": "state", **_serialize_state(session, viewer)})
+            await ws.send_json({"type": "state", **state})
         except Exception:
             dead.append(ws)
     for ws in dead:
-        session.connections.pop(ws, None)
+        _forget_socket(session, ws)
+
+
+_restore()
 
 
 # ---------------------------------------------------------------------------

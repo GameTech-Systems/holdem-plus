@@ -23,9 +23,10 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 | `poker_types.py`, `hand_evaluator.py`, `betting_state_machine.py`, `side_pots.py` | Engine primitives. Dependency-free, heavily tested. |
 | `tournament_structure.py`, `tournament_balancing.py`, `orchestrator.py` | Blinds clock, multi-table balancing; `Hand` and `Tournament` wire everything together. |
 | `analytics.py`, `demo_showcase.py` | Instrumentation; two scripted showcase hands. |
-| `api.py` | REST + WebSocket layer. In-memory, single process. |
+| `api.py` | REST + WebSocket layer. State in memory, single process; one game can span several tables. |
+| `persistence.py` | Optional SQLite copy of the games, on when `HOLDEM_PLUS_DB` is set. |
 | `demo_limits.py` | Per-IP rate limits, table and seat caps, idle cleanup for the public demo (used by `api.py`). |
-| `test_*.py` | 330 tests (`pytest -q`). |
+| `test_*.py` | 365 tests (`pytest -q`). |
 | `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide; its numbers load from `static/strategy-data.json` (2 to 10 players). `static/operator.html` is the one-page summary for poker rooms; its numbers are `static/operator-numbers.json`, written by `sim/operator_numbers.py` (deterministic; `--check` compares). The guide's "Short stacks" section reads `static/fold-equity.json`, written by `sim/fold_equity.c` (push-or-fold model; see `sim/README.md`). |
 | `sim/` | C simulator, evaluator validation scripts, `run_checks.sh`, `README.md` (replication notes). |
 | `.github/workflows/` | `equity-sim.yml` (simulation), `tests.yml` (pytest), `unpack-zip.yml` (zip updates). |
@@ -37,7 +38,7 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 
 1. `git clone https://github.com/GameTech-Systems/holdem-plus.git` (network access has varied between sessions;
    try it before assuming either way). If it works, the clone is the source of truth, not any pasted copy.
-2. `bash sim/run_checks.sh py` should end `330 passed`. `bash sim/run_checks.sh sim` (2 to 4 minutes on 4 cores) runs every
+2. `bash sim/run_checks.sh py` should end `365 passed`. `bash sim/run_checks.sh sim` (2 to 4 minutes on 4 cores) runs every
    simulator and evaluator check and confirms `static/strategy.html` still matches a fresh simulation exactly.
 3. Read `HANDOFF.md` section 0 and 1.
 

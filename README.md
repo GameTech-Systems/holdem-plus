@@ -27,8 +27,9 @@ orchestrator.py             Hand + Tournament, Rabbit Runner, per-hand runout lo
 analytics.py                hands/hour, pot vs blinds, showdown frequency, hand-strength distribution
 demo_showcase.py            three scripted, deterministic showcase hands (GET /demo/script)
 api.py                      REST + WebSocket layer
+persistence.py              optional SQLite copy of the games, so a restart keeps them
 example_usage.py            runnable orchestrator example
-test_*.py                   330 tests (pytest)
+test_*.py                   365 tests (pytest)
 static/index.html           the demo table client (vanilla JS), served at /app/; links to the Strategy Guide
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
 static/operator.html        the game on one page for poker rooms (rules, dealing, Rabbit Runner, math, links)
@@ -44,7 +45,7 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 330 passed
+bash sim/run_checks.sh py        # pytest: 365 passed
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
 python3 example_usage.py         # orchestrator demo, no network
 uvicorn api:app --reload         # server on http://127.0.0.1:8000
@@ -69,7 +70,7 @@ curl -s -X POST localhost:8000/guest  -d '{"display_name":"Bob"}'   -H 'Content-
 curl -s -X POST localhost:8000/tables -d '{"max_seats":6,"starting_stack":40}' -H 'Content-Type: application/json'
 curl -s -X POST localhost:8000/tables/<table_id>/join -d '{"player_id":"<alice_id>"}' -H 'Content-Type: application/json' -H 'X-Guest-Token: <alice_token>'
 curl -s -X POST localhost:8000/tables/<table_id>/join -d '{"player_id":"<bob_id>"}'   -H 'Content-Type: application/json' -H 'X-Guest-Token: <bob_token>'
-curl -s -X POST localhost:8000/tables/<table_id>/start
+curl -s -X POST localhost:8000/tables/<table_id>/start -d '{"player_id":"<alice_id>"}' -H 'Content-Type: application/json' -H 'X-Guest-Token: <alice_token>'
 curl -s "localhost:8000/tables/<table_id>/state?player_id=<alice_id>" -H 'X-Guest-Token: <alice_token>'
 curl -s -X POST localhost:8000/tables/<table_id>/actions -H 'X-Guest-Token: <alice_token>' \
   -d '{"player_id":"<alice_id>","action_type":"CALL"}' -H 'Content-Type: application/json'
@@ -79,6 +80,15 @@ Or connect a WebSocket to `ws://localhost:8000/ws/tables/<table_id>?player_id=<i
 Without `player_id`, `/state` and the WebSocket give the public spectator view (no hole cards).
 
 ## Features worth knowing about
+
+**Several tables.** `POST /tables` with `{"max_seats":12,"table_size":6}` makes one tournament spread over several
+tables (up to 30 players, 3 to 10 seats a table), balanced and broken as players bust out. The URLs stay the same:
+a seated player is shown, and acts at, their own table; `?table=T2` on `/state` or the WebSocket looks at another,
+and on `/hands` narrows the log to it. `/state` lists the `tables`, the `viewing_table`, `your_table` and each
+finished player's `places`. The demo page can join such a game by its id but has no control for creating one.
+
+**Keeping games across restarts.** Set `HOLDEM_PLUS_DB` to a file path and every change is written to it; see
+"Keeping games" in `DEPLOYMENT.md`. Off by default.
 
 **Watch the demo.** `GET /demo/script` returns three scripted, deterministic hands played through the real engine
 with a rigged deck: "The Plus Card" (the plus card, a 3rd hole card, completes a straight not reachable with two), "Rabbit
@@ -134,7 +144,7 @@ To re-run everything: `bash sim/run_checks.sh sim`.
 
 ## Known scope limits
 
-Single-process and in-memory: no database, no persistence across restarts, no auth beyond an opaque guest id, one
-table per game in the public API (the engine supports multi-table internally), no rate limiting. The bundled
+Single-process: games live in memory (with an optional copy on disk), there is no auth beyond guest tokens, no
+action clock, and a reloaded page cannot take its seat back. The bundled
 client is a vanilla-JS placeholder; forking a mature poker client is the recommended path for a polished v1
 (`POLISH_PLAN.md`, Phase 4+).

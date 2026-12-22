@@ -114,5 +114,5 @@ this table" without reading JSON.
 
 Forking a mature open-source client (PokerTH's web client, or a lighter one) for the table UI, per the tech plan's
 Section 3.2. A multi-session commitment with its own integration layer and licensing review; deserves its own plan
-if it is ever started. Also open, lower urgency: no persistence (a restart loses every table), no multi-table
-routing in the public API. (Rate limits, caps and idle cleanup were added 2026-12-17, `demo_limits.py`.)
+if it is ever started. (Rate limits, caps and idle cleanup were added 2026-12-17, `demo_limits.py`; multiple
+tables and optional persistence 2026-12-22, pull request #10.)
