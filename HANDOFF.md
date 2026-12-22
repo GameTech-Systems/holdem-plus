@@ -6,7 +6,7 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): persistence and multiple tables (ledger S16)
+## 0. Latest session (2026-12-22): persistence and multiple tables (ledger S16, pull request #10)
 
 **Several tables.** `POST /tables` takes an optional `table_size`. With `max_seats` above it (up to 30, tables of 3
 to 10), one game is a multi-table tournament. URLs are unchanged: `{table_id}` names the game, a seated player is
