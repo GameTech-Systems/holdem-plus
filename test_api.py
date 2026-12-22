@@ -1733,3 +1733,48 @@ def test_live_hands_shuffle_with_the_system_csprng():
     hand = Hand([("a", 100), ("b", 100)], 0, 1, 2)
     assert isinstance(hand.rng, _random.SystemRandom)
     assert isinstance(Tournament.create(["a", "b"], 100, 2).rng, _random.SystemRandom)
+
+
+def test_a_guest_token_in_a_websocket_url_is_not_written_to_the_server_log():
+    """A real uvicorn, because it is uvicorn that logs the URL."""
+    import json
+    import os
+    import socket
+    import subprocess
+    import sys
+    import urllib.request
+
+    from websockets.sync.client import connect
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    server = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "api:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=os.path.dirname(os.path.abspath(__file__)), env={**os.environ, "HOLDEM_PLUS_DB": ""},
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    base = f"http://127.0.0.1:{port}"
+
+    def post(path, body):
+        request = urllib.request.Request(base + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return json.load(response)
+
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(base + "/health", timeout=1).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        guest = post("/guest", {})
+        table = post("/tables", {"max_seats": 2, "starting_stack": 40})
+        url = f"ws://127.0.0.1:{port}/ws/tables/{table['table_id']}?player_id={guest['player_id']}"
+        with connect(f"{url}&token={guest['token']}") as ws:
+            assert json.loads(ws.recv(timeout=5))["type"] == "state"
+    finally:
+        server.terminate()
+        output = server.communicate(timeout=10)[0]
+    assert "token=hidden" in output, output
+    assert guest["token"] not in output

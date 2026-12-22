@@ -11,13 +11,15 @@
  *   - The opener moves all in or folds. Each player behind, in turn, calls all in or folds.
  *   - Callers and the opener see all the cards (flop, a plus card each, turn, river) and the best hand wins.
  *   - Position is who is still to act behind the opener, the blinds' dead money and their cheaper calls.
- *   - The players behind hold random cards (the hands of players who folded before the opener are not removed).
+ *   - The players behind hold random cards. The hands of players who have already folded, before the opener or
+ *     between the opener and the caller being solved, are not removed from the deck.
  *   - Each player behind has one calling range, a best response computed as if every player before them had folded
  *     (later players are counted at their average calls). It is also used when someone has already called, so
  *     over-calls are looser than they should be. The opener's result counts every caller.
  * Ranges come from fictitious play: each round, callers best-respond to the opener's average strategy so far and
  * the opener best-responds to the callers' average strategy; each side's average then absorbs the new response.
- * A hand is in a final range when it was the best response in at least half the rounds.
+ * A hand is in a final range when it was the best response in at least half the rounds, later rounds counting
+ * for more (the averages are linearly weighted).
  * An earlier draft modelled a 2.5 big blind raise with calls only and no re-raises. That game has no answer worth
  * printing: with nobody allowed to re-raise, calling with almost anything is right, so it is not kept.
  * Build:  gcc -O2 -o fold_equity sim/fold_equity.c -lm      (add -fopenmp to use every core; results are identical)

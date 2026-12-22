@@ -1,7 +1,8 @@
 # Hold'em Plus: Session Handoff
 
 Current state only. Stable orientation is in `ORIENTATION.md`; the backlog is in `POLISH_PLAN.md`; the audit
-records are `docs/AUDIT_2026-11.md`, `docs/AUDIT_2026-12.md` and `docs/AUDIT_2026-12_A3.md`. Older session write-ups (the Phase 0.5c reveal-sequence notes, the first
+records are `docs/AUDIT_2026-11.md`, `docs/AUDIT_2026-12.md`, `docs/AUDIT_2026-12_A1.md`,
+`docs/AUDIT_2026-12_A3.md` and `docs/AUDIT_2026-12_S5.md`. Older session write-ups (the Phase 0.5c reveal-sequence notes, the first
 audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
@@ -21,7 +22,10 @@ at the diff.
 draws what it says and its script is an ES module (so opening the file from disk no longer works). One change in
 behaviour: an error while drawing a replay is logged and the table carries on, instead of staying frozen.
 
-**Verified.** 366 tests, 17 unit and 7 browser tests pass; `tools/browser_pass.js` gave the same results before and
+**Outside review of phase 4** (`docs/AUDIT_2026-12_S5.md`): one model. It led to one real fix, guest tokens no
+longer appear in the server's WebSocket log lines, and two comment corrections.
+
+**Verified.** 367 tests, 17 unit and 7 browser tests pass; `tools/browser_pass.js` gave the same results before and
 after. **No person has clicked through it**, on the deployed site or a real phone.
 
 Earlier sessions are in git history (`git show 712d98b:HANDOFF.md`) and the audit records in `docs/`.
@@ -38,8 +42,8 @@ Earlier sessions are in git history (`git show 712d98b:HANDOFF.md`) and the audi
    `docs/BROWSER_PASS_2026-12.md` as the checklist. Then audit round A5, a human expert review (ledger S23).
 3. Hosting: the free plan still has cold starts and loses tables on every restart. Keeping them now needs only a
    persistent disk and `HOLDEM_PLUS_DB` (`DEPLOYMENT.md`).
-4. The outside-model audit round (S5, then S15 before any pitch) needs the owner to run or provide access to the
-   outside reviewers.
+4. A first outside-model round covered phase 4 (`docs/AUDIT_2026-12_S5.md`). S15, before any pitch, still needs
+   another vendor over the whole project.
 5. Deep-stack opening ranges are still provisional: they need re-raises and postflop play, which no program here
    models yet.
 6. Open decisions: the `TRADEMARKS.md` entity-name mismatch, and posting `welcome_message.md` to GitHub

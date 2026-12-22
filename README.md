@@ -29,7 +29,7 @@ demo_showcase.py            three scripted, deterministic showcase hands (GET /d
 api.py                      REST + WebSocket layer
 persistence.py              optional SQLite copy of the games, so a restart keeps them
 example_usage.py            runnable orchestrator example
-test_*.py                   366 tests (pytest)
+test_*.py                   367 tests (pytest)
 static/index.html           the demo table client (vanilla JS), served at /app/; links to the Strategy Guide
 static/reveal.js            when and in what order the client replays a finished hand (no DOM)
 tools/client_tests/         recorded game states, and the tests that play them through the client
@@ -47,7 +47,7 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 366 passed
+bash sim/run_checks.sh py        # pytest: 367 passed
 bash sim/run_checks.sh client    # the table client's reveal tests (needs Node 22 and Playwright with Chromium)
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
 python3 example_usage.py         # orchestrator demo, no network

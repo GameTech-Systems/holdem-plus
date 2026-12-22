@@ -310,7 +310,7 @@ def _table_with_fewest_players(
 
 
 def _balance_step(state: TournamentState, rng: random.Random, busy: Collection[str] = ()) -> bool:
-    """Moves a single player from the fullest to the emptiest active table
+    """Moves a single player from the fullest idle table to the emptiest active table
     if they differ by BALANCE_THRESHOLD or more. Returns True if a move
     was made (caller should re-check for further imbalance/breaks)."""
     active = state.active_tables()
