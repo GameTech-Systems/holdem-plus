@@ -10,7 +10,7 @@ best 5 of 8), built so poker rooms and casinos can try it. Three parts:
 
 1. **Game engine + API** (Python, FastAPI): plays real hands, tournaments, side pots, Rabbit Runner.
 2. **Demo client** (`static/index.html` and `static/reveal.js`, vanilla JS): the table at `/app/`, a scripted demo,
-   hand history. Its Preact replacement is being built at `/app/next/` (`static/next/`).
+   hand history. Its Preact replacement is at `/app/next/` (`static/next/`), not yet signed off by a person.
 3. **Equity simulation + Strategy Guide** (`sim/`, C and Python; `static/strategy.html`): every number on the
    guide comes from `sim/holdem_plus_equity.c`.
 
@@ -29,7 +29,7 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 | `demo_limits.py` | Per-IP rate limits, table and seat caps, idle cleanup for the public demo (used by `api.py`). |
 | `test_*.py` | 367 tests (`pytest -q`). |
 | `static/reveal.js` | When a finished hand is replayed on the felt, in what order and how fast. No DOM; both clients import it. |
-| `static/next/` | The new table client (Preact + htm, vendored, no build step), served at `/app/next/`. Setup, lobby, table and actions so far. Changes go in by git: the zip upload only takes files directly in `static/`. |
+| `static/next/` | The new table client (Preact + htm, vendored, no build step), served at `/app/next/`. Table, demo, hand history, several tables, seats kept across reloads. Changes go in by git: the zip upload only takes files directly in `static/`. |
 | `tools/client_tests/` | States recorded from the API (`record_fixtures.py`) and the reveal tests: `bash sim/run_checks.sh client`. |
 | `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide; its numbers load from `static/strategy-data.json` (2 to 10 players). `static/operator.html` is the one-page summary for poker rooms; its numbers are `static/operator-numbers.json`, written by `sim/operator_numbers.py` (deterministic; `--check` compares). The guide's "Short stacks" section reads `static/fold-equity.json`, written by `sim/fold_equity.c` (push-or-fold model; see `sim/README.md`). |
 | `sim/` | C simulator, evaluator validation scripts, `run_checks.sh`, `README.md` (replication notes). |
