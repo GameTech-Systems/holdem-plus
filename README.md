@@ -32,6 +32,7 @@ example_usage.py            runnable orchestrator example
 test_*.py                   367 tests (pytest)
 static/index.html           the demo table client (vanilla JS), served at /app/; links to the Strategy Guide
 static/reveal.js            when and in what order the client replays a finished hand (no DOM)
+static/next/                the new table client (Preact, no build step), served at /app/next/; not finished
 tools/client_tests/         recorded game states, and the tests that play them through the client
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
 static/operator.html        the game on one page for poker rooms (rules, dealing, Rabbit Runner, math, links)
@@ -48,7 +49,7 @@ Everything above the API layer is dependency-free standard-library Python.
 ```bash
 pip install -r requirements.txt
 bash sim/run_checks.sh py        # pytest: 367 passed
-bash sim/run_checks.sh client    # the table client's reveal tests (needs Node 22 and Playwright with Chromium)
+bash sim/run_checks.sh client    # the table clients' reveal tests (needs Node 22 and Playwright with Chromium)
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
 python3 example_usage.py         # orchestrator demo, no network
 uvicorn api:app --reload         # server on http://127.0.0.1:8000
@@ -150,4 +151,5 @@ To re-run everything: `bash sim/run_checks.sh sim`.
 
 Single-process: games live in memory (with an optional copy on disk), there is no auth beyond guest tokens, no
 action clock, and a reloaded page cannot take its seat back. The bundled
-client is a vanilla-JS placeholder; a small Preact rewrite on the same API is planned (no fork, no build step).
+client is a vanilla-JS placeholder; a small Preact rewrite on the same API is under way at `/app/next/` (no fork,
+no build step).

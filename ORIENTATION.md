@@ -10,7 +10,7 @@ best 5 of 8), built so poker rooms and casinos can try it. Three parts:
 
 1. **Game engine + API** (Python, FastAPI): plays real hands, tournaments, side pots, Rabbit Runner.
 2. **Demo client** (`static/index.html` and `static/reveal.js`, vanilla JS): the table at `/app/`, a scripted demo,
-   hand history.
+   hand history. Its Preact replacement is being built at `/app/next/` (`static/next/`).
 3. **Equity simulation + Strategy Guide** (`sim/`, C and Python; `static/strategy.html`): every number on the
    guide comes from `sim/holdem_plus_equity.c`.
 
@@ -28,7 +28,8 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 | `persistence.py` | Optional SQLite copy of the games, on when `HOLDEM_PLUS_DB` is set. |
 | `demo_limits.py` | Per-IP rate limits, table and seat caps, idle cleanup for the public demo (used by `api.py`). |
 | `test_*.py` | 367 tests (`pytest -q`). |
-| `static/reveal.js` | When a finished hand is replayed on the felt, in what order and how fast. No DOM; the planned client imports it too. |
+| `static/reveal.js` | When a finished hand is replayed on the felt, in what order and how fast. No DOM; both clients import it. |
+| `static/next/` | The new table client (Preact + htm, vendored, no build step), served at `/app/next/`. Setup, lobby, table and actions so far. Changes go in by git: the zip upload only takes files directly in `static/`. |
 | `tools/client_tests/` | States recorded from the API (`record_fixtures.py`) and the reveal tests: `bash sim/run_checks.sh client`. |
 | `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide; its numbers load from `static/strategy-data.json` (2 to 10 players). `static/operator.html` is the one-page summary for poker rooms; its numbers are `static/operator-numbers.json`, written by `sim/operator_numbers.py` (deterministic; `--check` compares). The guide's "Short stacks" section reads `static/fold-equity.json`, written by `sim/fold_equity.c` (push-or-fold model; see `sim/README.md`). |
 | `sim/` | C simulator, evaluator validation scripts, `run_checks.sh`, `README.md` (replication notes). |
@@ -66,6 +67,7 @@ Sessions usually cannot push (no credentials, or a read-only GitHub connector). 
   necessary, never sufficient. Say plainly which of the two a piece of work has reached.
 - **Raw equity is not profit.** Every simulator number is all-in equity against random hands that never fold. The
   Strategy Guide's tiers and opening ranges are judgment informed by it, labelled provisional.
+- Sign off every commit (`git commit -s`, see `CONTRIBUTING.md`): the pull request's DCO check fails without it.
 - Keep everything above `api.py` dependency-free. Keep the equity simulator simple and auditable; build any
   strategic simulation separately beside it.
 - When a doc and the code disagree, believe the code, then fix the doc.

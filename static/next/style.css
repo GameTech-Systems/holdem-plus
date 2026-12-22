@@ -1,0 +1,246 @@
+/* The new table client. Carried over from ../index.html, which goes away once this one replaces it. */
+:root {
+  --bg: #14171C;
+  --felt: #1B3A2F;
+  --felt-edge: #14261F;
+  --accent: #C9A227;
+  --text: #ECE7DD;
+  --muted: #8B9099;
+  --danger: #B4482F;
+  --win: #4C8C6B;
+  --panel: #1C2027;
+  --panel-border: #2A2F38;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.45;
+}
+header {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 1rem;
+}
+h1 {
+  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  font-weight: 500;
+  font-size: 2rem;
+  margin: 0 0 0.3rem;
+  letter-spacing: 0.01em;
+}
+header p {
+  color: var(--muted);
+  margin: 0;
+  max-width: 60ch;
+}
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 1.5rem 3rem;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 1.25rem 1.5rem;
+}
+.panel h2 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 0.9rem;
+}
+label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 0.3rem;
+}
+input[type=text], input[type=number] {
+  width: 100%;
+  background: #10131A;
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+  padding: 0.55rem 0.7rem;
+  border-radius: 6px;
+  font-size: 0.95rem;
+}
+.row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end; }
+.row > div { flex: 1; min-width: 160px; }
+button {
+  background: var(--accent);
+  color: #1C1500;
+  border: none;
+  padding: 0.6rem 1.1rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.08); }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+button.secondary {
+  background: transparent;
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+}
+button.danger { background: var(--danger); color: var(--text); }
+
+.table-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 2rem 0 5.5rem;
+}
+.felt {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  aspect-ratio: 16 / 9;
+  background: radial-gradient(ellipse at center, var(--felt) 0%, var(--felt-edge) 100%);
+  border-radius: 50% / 40%;
+  border: 10px solid #0F1A15;
+  box-shadow: inset 0 0 60px rgba(0,0,0,0.5), 0 10px 30px rgba(0,0,0,0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.board {
+  text-align: center;
+}
+.community-cards { display: flex; gap: 0.4rem; justify-content: center; margin-bottom: 0.6rem; min-height: 3.6rem; }
+.pot-line { color: var(--accent); font-size: 0.9rem; font-weight: 600; }
+.card {
+  width: 2.4rem;
+  height: 3.4rem;
+  background: #F4F1EA;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #1C1C1C;
+}
+.card.red { color: #A8342A; }
+.card.back {
+  background: repeating-linear-gradient(45deg, #26324A, #26324A 4px, #1B2436 4px, #1B2436 8px);
+}
+
+.seats {
+  position: absolute;
+  inset: 0;
+}
+.seat {
+  position: absolute;
+  background: rgba(20,23,28,0.85);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  min-width: 120px;
+  font-size: 0.8rem;
+}
+.seat .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11rem; }
+/* Below 640px the oval cannot hold the seats without them overlapping
+   each other, the board and the panel underneath (found in the
+   2026-12 browser pass at 4 and 6 seats). The felt becomes a rounded
+   panel: board first, then the seats in a two-column grid. */
+@media (max-width: 640px) {
+  .table-wrap { padding: 1rem 0; }
+  .felt {
+    aspect-ratio: auto;
+    border-radius: 18px;
+    border-width: 6px;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.8rem;
+    gap: 0.8rem;
+  }
+  .board { order: -1; }
+  .community-cards { flex-wrap: wrap; }
+  .community-cards .card { width: 2.1rem; height: 3rem; font-size: 0.95rem; }
+  .seats { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .seat { position: static; left: auto !important; top: auto !important; min-width: 0; }
+  .seat .name { max-width: none; }
+}
+.seat.you { border-color: var(--accent); }
+.seat.active { box-shadow: 0 0 0 2px var(--accent); }
+.seat.folded { opacity: 0.4; }
+.seat .name { font-weight: 600; margin-bottom: 0.15rem; }
+.seat .stack { color: var(--muted); }
+.seat .bet { color: var(--accent); font-weight: 600; }
+.seat .cards { display: flex; gap: 0.2rem; margin-top: 0.3rem; }
+.seat .cards .card { width: 1.5rem; height: 2.1rem; font-size: 0.7rem; }
+.badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+  margin-left: 0.3rem;
+}
+.badge.allin { background: var(--danger); }
+.badge.win { background: var(--win); }
+
+.actions { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+.actions input[type=number] { width: 100px; }
+
+#log {
+  font-size: 0.85rem;
+  color: var(--muted);
+  max-height: 160px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column-reverse;
+}
+#log div { padding: 0.15rem 0; border-bottom: 1px solid var(--panel-border); }
+
+.hint { font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem; }
+a { color: var(--accent); }
+/* Site navigation: the demo and the Strategy Guide link to each other. The guide opens in a new tab on
+   purpose -- navigating away mid-hand would drop the WebSocket and lose your seat (player id is held only
+   in page memory). */
+.topnav { margin: 0.9rem 0 0; font-size: 0.9rem; color: var(--muted); }
+.topnav a { font-weight: 600; }
+
+#last-hand-banner {
+  display: none;
+  background: #24301F;
+  border: 1px solid #3C5A2C;
+  border-radius: 8px;
+  padding: 0.7rem 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+#last-hand-banner.visible { display: block; }
+#last-hand-banner .winners { color: var(--win); font-weight: 700; }
+
+.stats-link { font-size: 0.8rem; font-weight: 600; color: var(--accent); margin-left: 0.6rem; }
+
+/* Hand reveal sequence (reveal.js) -- the felt-side
+   playback of a just-finished hand's runout/showdown. Reuses .seat
+   and .card from the live table above; these are the only additions
+   layered on top. */
+.seat.showdown-winner { box-shadow: 0 0 0 2px var(--win); }
+.showdown-desc {
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.seat.showdown-winner .showdown-desc { color: var(--win); font-weight: 600; }
+@keyframes reveal-card-in {
+  from { opacity: 0; transform: scale(0.85) translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.card.reveal-in { animation: reveal-card-in 0.3s ease forwards; }
+
+[hidden] { display: none !important; }
+.preview-note { font-size: 0.85rem; margin-top: 0.5rem; }
+.spaced { margin-top: 1rem; }
+.join-row { margin-top: 0.9rem; }
+#last-hand-banner button { margin-left: 0.6rem; }
+#last-hand-banner .hint { margin-top: 0.35rem; }
