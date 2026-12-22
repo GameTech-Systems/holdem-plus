@@ -8,8 +8,9 @@
 #        push-or-fold model against published heads-up answers                               ~3 minutes
 #   sizes regenerate the 2-to-10-player tables (about 5 CPU-minutes, parallel) and require
 #        static/strategy-data.json to match them exactly                                    ~2 minutes on 4 cores
-#   client the table clients' reveal tests: node --test on static/reveal.js, then the recorded states played through
-#        /app/ and /app/next/ in Chromium. Needs Node 22 and the playwright package with its Chromium  ~15 seconds
+#   client the table clients' tests: node --test on static/reveal.js, the recorded states played through /app/ and
+#        /app/next/ in Chromium, and the new client's own screens against a server. Needs Node 22 and the playwright
+#        package with its Chromium  ~1 minute
 #   all  py and sim (default; sizes and client are not included, CI runs them)
 #
 # Build products go to a temp directory, so the working tree stays clean. Exits non-zero on the first failure.
@@ -71,13 +72,15 @@ run_sizes() {
 }
 
 run_client() {
-  step "reveal module unit tests"
-  node --test tools/client_tests/reveal.test.mjs
+  step "reveal, saved-seat and demo unit tests"
+  node --test tools/client_tests/reveal.test.mjs tools/client_tests/next.test.mjs
   python3 -m pip install -q -r requirements.txt
   for client in /app/ /app/next/; do
     step "table client at $client in a browser, played from recorded states"
     CLIENT_PATH="$client" HOLDEM_PLUS_RATE_LIMITS=off node --test tools/client_tests/reveal.browser.test.js
   done
+  step "the new client's own screens, against a running server"
+  node --test tools/client_tests/next.browser.test.js
 }
 
 if [ "$mode" = client ]; then run_client; printf '\nALL CHECKS PASSED (client)\n'; exit 0; fi
