@@ -14,7 +14,7 @@ api.RATE_LIMITER.enabled = False
 c = TestClient(api.app, raise_server_exceptions=False)         # an outsider: holds no token
 own = GuestClient(api.app, raise_server_exceptions=False)      # the players themselves
 def setup():
-    ids = [c.post("/guest", json={}).json()["player_id"] for _ in range(2)]
+    ids = [own.post("/guest", json={}).json()["player_id"] for _ in range(2)]
     t = c.post("/tables", json={"max_seats": 6, "starting_stack": 100}).json()["table_id"]
     for i in ids: own.post(f"/tables/{t}/join", json={"player_id": i})
     own.post(f"/tables/{t}/start", json={"player_id": ids[0]}); return t, ids

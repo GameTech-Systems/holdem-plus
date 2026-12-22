@@ -21,12 +21,15 @@ from fastapi.testclient import TestClient
 import api as _api
 from api import app
 
+# The server keeps only hashes of guest tokens, so the test client remembers
+# each one as POST /guest hands it out, the way a browser does.
+TOKENS = {}
+
 
 class GuestClient(TestClient):
     """A TestClient that sends each guest's secret token the way the browser
     does: X-Guest-Token on REST calls made as a player, ?token= on the
-    WebSocket. The token is read from api.GUEST_TOKENS, i.e. the one POST
-    /guest returned. Tests of the token check itself use a plain TestClient."""
+    WebSocket. The token is the one POST /guest returned to this client. Tests of the token check itself use a plain TestClient."""
 
     def request(self, method, url, **kwargs):
         pid = None
@@ -34,17 +37,20 @@ class GuestClient(TestClient):
             pid = kwargs["json"].get("player_id")
         if pid is None and isinstance(kwargs.get("params"), dict):
             pid = kwargs["params"].get("player_id")
-        token = _api.GUEST_TOKENS.get(pid) if pid else None
+        token = TOKENS.get(pid) if pid else None
         if token:
             headers = dict(kwargs.get("headers") or {})
             headers.setdefault("X-Guest-Token", token)
             kwargs["headers"] = headers
-        return super().request(method, url, **kwargs)
+        response = super().request(method, url, **kwargs)
+        if str(url).endswith("/guest") and response.status_code == 200:
+            TOKENS[response.json()["player_id"]] = response.json()["token"]
+        return response
 
     def websocket_connect(self, url, *args, **kwargs):
         from urllib.parse import parse_qs, urlsplit
         pid = parse_qs(urlsplit(url).query).get("player_id", [None])[0]
-        token = _api.GUEST_TOKENS.get(pid) if pid else None
+        token = TOKENS.get(pid) if pid else None
         if token and "token=" not in url:
             url += "&token=" + token
         return super().websocket_connect(url, *args, **kwargs)
@@ -1670,10 +1676,10 @@ def test_spectator_cannot_read_a_seated_players_hole_cards_by_passing_their_id()
     resp = bare.get(f"/tables/{tid}/state", params={"player_id": p0})
     assert resp.status_code == 403  # ... but not a credential
     wrong = bare.get(f"/tables/{tid}/state", params={"player_id": p0},
-                     headers={"X-Guest-Token": _api.GUEST_TOKENS[p1]})
+                     headers={"X-Guest-Token": TOKENS[p1]})
     assert wrong.status_code == 403
     own = bare.get(f"/tables/{tid}/state", params={"player_id": p0},
-                   headers={"X-Guest-Token": _api.GUEST_TOKENS[p0]}).json()
+                   headers={"X-Guest-Token": TOKENS[p0]}).json()
     me = next(p for p in own["hand"]["players"] if p["player_id"] == p0)
     assert me["hole_cards"] is not None
 
@@ -1683,7 +1689,7 @@ def test_nobody_can_act_join_rabbit_hunt_or_vote_as_another_player():
     bare = TestClient(app)
     actor = bare.get(f"/tables/{tid}/state").json()["hand"]["current_actor"]
     other = p1 if actor == p0 else p0
-    for headers in ({}, {"X-Guest-Token": _api.GUEST_TOKENS[other]}):
+    for headers in ({}, {"X-Guest-Token": TOKENS[other]}):
         resp = bare.post(f"/tables/{tid}/actions", json={"player_id": actor, "action_type": "FOLD"}, headers=headers)
         assert resp.status_code == 403
         assert bare.post(f"/tables/{tid}/rabbit-hunt", json={"player_id": actor}, headers=headers).status_code == 403
@@ -1699,11 +1705,11 @@ def test_nobody_can_act_join_rabbit_hunt_or_vote_as_another_player():
 def test_websocket_as_a_player_needs_that_players_token():
     tid, p0, p1 = _started_heads_up_table()
     bare = TestClient(app)
-    for url in (f"/ws/tables/{tid}?player_id={p0}", f"/ws/tables/{tid}?player_id={p0}&token={_api.GUEST_TOKENS[p1]}"):
+    for url in (f"/ws/tables/{tid}?player_id={p0}", f"/ws/tables/{tid}?player_id={p0}&token={TOKENS[p1]}"):
         with bare.websocket_connect(url) as ws:
             msg = ws.receive_json()
             assert msg["type"] == "error" and "token" in msg["message"]
-    with bare.websocket_connect(f"/ws/tables/{tid}?player_id={p0}&token={_api.GUEST_TOKENS[p0]}") as ws:
+    with bare.websocket_connect(f"/ws/tables/{tid}?player_id={p0}&token={TOKENS[p0]}") as ws:
         msg = ws.receive_json()
         me = next(p for p in msg["hand"]["players"] if p["player_id"] == p0)
         assert me["hole_cards"] is not None
