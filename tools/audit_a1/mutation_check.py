@@ -18,7 +18,7 @@ M=[
 ("side_pots.py","min_amt = min(remaining.values())","min_amt = max(remaining.values())","side-pot layers cut at the largest stack"),
 ("betting_state_machine.py","if increment < self.min_raise:","if increment < 0:","minimum raise not enforced"),
 ("betting_state_machine.py","amount = min(to_call, player.stack)","amount = to_call","call can exceed the caller's stack"),
-("betting_state_machine.py","self.min_raise = increment\n            self.current_bet = player.committed_this_street\n            self._reset_others_acted_flag(except_player=player.player_id)","self.min_raise = increment\n            self.current_bet = player.committed_this_street","a raise does not reopen the betting"),
+("betting_state_machine.py","self._close_raising_for_those_who_acted(player.player_id)\n            self.current_bet = player.committed_this_street\n            self._reset_others_acted_flag(except_player=player.player_id)","self._close_raising_for_those_who_acted(player.player_id)\n            self.current_bet = player.committed_this_street","a raise does not reopen the betting"),
 ("orchestrator.py","self.burned_cards.append(self.deck.pop())","self.burned_cards.append(self.deck[-1])","burn does not remove the card from the deck"),
 ("tournament_balancing.py","BALANCE_THRESHOLD = 2","BALANCE_THRESHOLD = 3","tables may differ by two players"),
 ]

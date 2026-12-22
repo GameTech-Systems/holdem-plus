@@ -24,7 +24,7 @@ def table(n=2, seats=6, stack=100, start=True):
     for pid, h, _ in gs:
         assert c.post(f"/tables/{t}/join", json={"player_id": pid}, headers=h).status_code == 200
     if start:
-        assert c.post(f"/tables/{t}/start").status_code == 200
+        assert c.post(f"/tables/{t}/start", json={"player_id": gs[0][0]}, headers=gs[0][1]).status_code == 200
     return t, {pid: (h, tok) for pid, h, tok in gs}
 
 
@@ -71,7 +71,10 @@ folder = act(t, g, "FOLD")
 seen = state(t)["hand"]["community_cards"]
 act(t, g, "FOLD")
 r = c.post(f"/tables/{t}/rabbit-hunt", json={"player_id": folder}, headers=g[folder][0]).json()
-print("board the folder already saw:", seen, " sold for", r["cost"], ":", r["river"], " already public:", r["river"][0] in seen)
+if "river" in r:
+    print("board the folder already saw:", seen, " sold for", r["cost"], ":", r["river"], " already public:", r["river"][0] in seen)
+else:
+    print("refused after a river fold:", r["detail"])
 
 print("== 3. WebSocket: malformed messages that end the connection instead of returning an error")
 for label, send in [
@@ -98,25 +101,27 @@ with c.websocket_connect(f"/ws/tables/{t}") as a, c.websocket_connect(f"/ws/tabl
     a.receive_json(), b.receive_json()
     a.send_json({"type": "junk"})
     a.receive_json()
-    print("  the other spectator received:", b.receive_json())
+    b.send_text("x")   # b's next message is its own error unless a's was sent to it too
+    print("  the other spectator received first:", b.receive_json())
 
 print("== 5. WebSocket seats: spectators can use up the sockets the players need")
 t, g = table()
 opened = []
-for _ in range(demo_limits.MAX_SOCKETS_PER_TABLE):
+for _ in range(demo_limits.MAX_SPECTATOR_SOCKETS):
     cm = c.websocket_connect(f"/ws/tables/{t}")
     cm.__enter__().receive_json()
     opened.append(cm)
 pid = next(iter(g))
 with c.websocket_connect(f"/ws/tables/{t}?player_id={pid}&token={g[pid][1]}") as ws:
-    print("  seated player connecting after 40 spectators:", ws.receive_json().get("message"))
+    msg = ws.receive_json()
+    print(f"  seated player connecting after {len(opened)} spectators:", msg.get("message", msg["type"]))
 for cm in opened:
     cm.__exit__(None, None, None)
 
 print("== 6. Actions that need no identity or no seat")
 t, g = table(start=False)
-print("  /start by a stranger:", c.post(f"/tables/{t}/start").status_code)
 stranger, h, _ = guest()
+print("  /start by a stranger:", c.post(f"/tables/{t}/start", json={"player_id": stranger}, headers=h).status_code)
 codes = {c.post(f"/tables/{t}/feedback", json={"player_id": stranger, "thumbs_up": True}, headers=h).status_code for _ in range(25)}
 print("  25 votes from one guest who is not seated:", codes, "thumbs_up =", api.TABLES[t].analytics.thumbs_up)
 
@@ -125,13 +130,13 @@ t0 = time.time()
 r = c.post("/guest", content=b'{"display_name":"' + b"a" * 20_000_000 + b'"}', headers={"content-type": "application/json"})
 print(f"  20 MB POST /guest: {r.status_code} in {time.time() - t0:.1f}s")
 
-print("== 8. One client can hold every table slot (limits on, as deployed)")
+print("== 8. Can one client hold every table slot? (limits on, as deployed)")
 api.TABLES.clear()
 now = [0.0]
 api.RATE_LIMITER = demo_limits.RateLimiter(clock=lambda: now[0])
 api.RATE_LIMITER.enabled = True
 made = 0
-while made < 1000:
+while made < demo_limits.MAX_OPEN_TABLES + 10:
     r = c.post("/tables", json={})
     if r.status_code == 200:
         made += 1
@@ -139,7 +144,7 @@ while made < 1000:
         now[0] += 60
     else:
         break
-print(f"  one address opened {made} tables in {now[0] / 60:.0f} minutes; the next visitor gets {r.status_code}")
+print(f"  one address asked for {made} tables in {now[0] / 60:.0f} minutes and holds {len(api.TABLES)}; last answer {r.status_code}")
 api.TABLES.clear()
 api.RATE_LIMITER.enabled = False
 
@@ -151,7 +156,7 @@ while s.hands_completed < 25:
 t0 = time.time()
 size = len(c.get(f"/tables/{t}/hands", params={"limit": 25}).content)
 dt = time.time() - t0
-print(f"  25 ten-handed showdowns: {dt:.2f}s of CPU, {size / 1024:.0f} KB; at the 500-hand cap about {dt * 500 / 25:.1f}s per request, 600 requests a minute allowed")
+print(f"  25 ten-handed showdowns: {dt:.3f}s, {size / 1024:.0f} KB; at the 500-hand cap about {dt * 500 / 25:.1f}s per request")
 
 print("== 10. Hidden cards: random play, every viewer, every step of the first hand at 60 tables")
 rnd, leaks, looks = random.Random(3), 0, 0

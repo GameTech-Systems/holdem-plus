@@ -6,7 +6,7 @@ Writes nothing into the repository. Findings are recorded in docs/AUDIT_2026-12_
 import collections, itertools, os, random, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, ROOT)
-from betting_state_machine import Action, ActionType as A, BettingRound, PlayerState, Street
+from betting_state_machine import Action, ActionType as A, BettingRound, IllegalActionError, PlayerState, Street
 from orchestrator import Hand, Tournament, play_out_with_bots
 from poker_types import full_deck
 
@@ -25,8 +25,11 @@ print(f"  blinds 5/10, big blind has 3 chips: under the gun faces a bet of {r.cu
 h.apply_action("utg", A.CALL)
 print("  under the gun called for", h._player("utg").committed_total)
 h = Hand([("btn", 1000), ("sb", 1000), ("bb", 3), ("utg", 1000)], 0, 5, 10, rng=random.Random(1))
-h.apply_action("utg", A.RAISE, 15)
-print("  a raise to 15 is accepted (the minimum with a full big blind is 20)")
+try:
+    h.apply_action("utg", A.RAISE, 15)
+    print("  a raise to 15 is accepted (the minimum with a full big blind is 20)")
+except IllegalActionError as e:
+    print("  a raise to 15 is refused:", e)
 
 print("== 3. Button and blinds after a player busts")
 def seats_after_bust(n, buster_offset):

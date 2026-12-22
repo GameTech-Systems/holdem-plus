@@ -6,28 +6,26 @@ Different bugs from tools/audit_a1/mutation_check.py, aimed at what round A2 cha
 import os, queue, shutil, subprocess, sys, tempfile, threading
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 B, O, API, L, H, S = "betting_state_machine.py", "orchestrator.py", "api.py", "demo_limits.py", "hand_evaluator.py", "side_pots.py"
-# Fails about one run in five on unmodified code (finding 1, see frozen_table.py), so it would count as a false catch.
-FROZEN = "test_api.py::test_three_handed_shallow_stacks_reach_multiway_all_ins_via_api_with_chips_conserved"
 M = [
     (API, "return bool(expected and token and secrets.compare_digest(expected, token))", "return bool(expected)", "any token is accepted"),
     (API, "if player_id is not None and not _token_ok(player_id, _token_from(request)):", "if False:", "GET /state skips the token check"),
     (API, "if player_id is not None and not _token_ok(player_id, _token_from(websocket)):", "if False:", "WebSocket skips the token check"),
     (API, "show_cards = is_viewer or revealed_at_showdown", "show_cards = is_viewer or revealed_at_showdown or p.folded", "folded hands are shown to everyone"),
-    (API, "if len(session.connections) >= demo_limits.MAX_SOCKETS_PER_TABLE:", "if False:", "no cap on sockets per table"),
+    (API, "if not _has_socket_room(session, player_id):", "if False:", "no cap on sockets per table"),
     (API, 'if RATE_LIMITER.check(client, "action") is not None:', "if False:", "WebSocket messages are not rate limited"),
     (L, 'for name in ("cf-connecting-ip", "true-client-ip"):', "for name in ():", "client address taken from a spoofable header"),
     (B, "if action.amount < self.min_raise and action.amount < player.stack:", "if False:", "no minimum bet"),
     (B, "increment = player.committed_this_street - self.current_bet\n            if increment", "pass\n            if increment", "a raise above the stack counts as asked"),
     (B, "self.raise_closed.add(p.player_id)", "pass", "short all-ins reopen raising"),
-    (B, "elif before > 0:", "else:", "BET all-in for less than the minimum closes raising"),
-    (B, "if len(contenders) == 1 and contenders[0].committed_this_street == self.current_bet:", "if False:", "a lone player with chips is asked to bet"),
+    (B, "            else:\n                # An all in below the minimum", "            elif before > 0:\n                # An all in below the minimum", "a short opening BET all-in reopens raising"),
+    (B, "if len(contenders) == 1 and contenders[0].committed_this_street >= max(", "if False and contenders[0].committed_this_street >= max(", "a lone player with chips is asked to bet"),
     (O, "self.rng = rng or random.SystemRandom()", "self.rng = rng or random.Random()", "Hand shuffles with Mersenne Twister"),
     (O, "        rng = rng or random.SystemRandom()\n        state", "        rng = rng or random.Random()\n        state", "Tournament shuffles with Mersenne Twister"),
     (O, "                if not p.folded:\n                    p.hole_cards", "                if True:\n                    p.hole_cards", "folded players are dealt a plus card"),
-    (O, "            Street.TURN_BETTING,\n            Street.RIVER_BETTING,\n        )", "            Street.FLOP_BETTING,\n            Street.TURN_BETTING,\n            Street.RIVER_BETTING,\n        )", "Rabbit Runner offered after a flop fold"),
+    (O, "return self._fold_street.get(player_id) == Street.TURN_BETTING", "return self._fold_street.get(player_id) in (Street.FLOP_BETTING, Street.TURN_BETTING)", "Rabbit Runner offered after a flop fold"),
     (O, "order = self.flow.active_ids_in_seat_order(self._bb_idx)", "order = self.flow.active_ids_in_seat_order(self.button_index)", "preflop action starts left of the button"),
-    (O, "for pid in sorted(busted):", "for pid in sorted(busted, reverse=True):", "order of players busting on one hand flipped"),
-    (O, "current_bet = max(p.committed_this_street for p in self.player_states)", "current_bet = max(self.big_blind, *(p.committed_this_street for p in self.player_states))", "(the usual rule) short big blind still costs a full blind"),
+    (O, "key=lambda p: (hand.starting_stacks[p], p)):", "key=lambda p: (-hand.starting_stacks[p], p)):", "order of players busting on one hand flipped"),
+    (O, "current_bet = max(self.big_blind, *(p.committed_this_street for p in self.player_states))", "current_bet = max(p.committed_this_street for p in self.player_states)", "a short big blind lowers the price for everyone"),
     (S, "adjusted[pid] -= refund_amount", "adjusted[pid] -= 0", "uncalled bet refunded and left in the pot"),
     (H, "return True, 5  # wheel", "return True, 14  # wheel", "A-2-3-4-5 ranks as ace-high"),
 ]
@@ -37,7 +35,7 @@ def worker(jobs, out, base):
     dst = tempfile.mkdtemp(prefix="hp-a3-", dir=base)
     repo = os.path.join(dst, "repo")
     shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", "docs", "tools", ".claude", ".pytest_cache"))
-    run = lambda: subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "--deselect", FROZEN], cwd=repo, capture_output=True, text=True, timeout=300)
+    run = lambda: subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"], cwd=repo, capture_output=True, text=True, timeout=300)
     while True:
         try:
             i, m = jobs.get_nowait()
