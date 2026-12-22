@@ -27,8 +27,9 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 
 ## Phase 4 · Beyond the demo
 - [x] S16 Persistence and multiple tables in the public API (Sonnet · high)
-- [ ] S17 Decide on a mature table client (fork) or keep the vanilla client (owner, with chat)
+- [x] S17 Decide on a mature table client (fork) or keep the vanilla client (owner, with chat)
 - [x] S18 Position-aware, fold-equity simulation beside the equity simulator (Opus · high)
+- [x] S24 Client rewrite in Preact, session 1: tests that pin the reveal, then extract it (Sonnet · high)
 
 ## Phase 5 · Audit rounds
 - [x] S19 Audit round A1: Claude Code pass over the checklist (Sonnet · high)

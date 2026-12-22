@@ -59,7 +59,8 @@ need this sequencing written from scratch anyway, on top of a protocol integrati
 - [x] **0.5a** `Hand.runout` / `RunoutStep` in `orchestrator.py`, serialized on `last_hand` and every history entry.
 - [x] **0.5b** `describe_hand_rank()` and `hand_descriptions` on the same payloads (winner is read from `payouts`,
   no separate flag).
-- [x] **0.5c** Felt-side replay and showdown beat in `static/index.html`, with Skip. jsdom-verified only.
+- [x] **0.5c** Felt-side replay and showdown beat (`static/reveal.js`, drawn by `static/index.html`), with Skip.
+  Tested in headless Chromium from recorded states (`tools/client_tests/`).
 - [ ] **Real-browser watch-through** (Phase 0 list above). Until then this phase is **not** done.
 
 ---

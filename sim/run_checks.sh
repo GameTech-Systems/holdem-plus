@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command that runs every validation layer. The unpack-zip workflow runs this before committing anything,
-# and you can run it yourself:   bash sim/run_checks.sh [all|py|sim]
+# and you can run it yourself:   bash sim/run_checks.sh [all|py|sim|sizes|client]
 #
 #   py   the pytest suite (engine, API, orchestrator, ...)                                   ~10 seconds
 #   sim  build the C simulator, run every evaluator/simulator check, rerun the default-seed
@@ -8,13 +8,15 @@
 #        push-or-fold model against published heads-up answers                               ~3 minutes
 #   sizes regenerate the 2-to-10-player tables (about 5 CPU-minutes, parallel) and require
 #        static/strategy-data.json to match them exactly                                    ~2 minutes on 4 cores
-#   all  py and sim (default; sizes is not included, CI runs it)
+#   client the table client's reveal tests: node --test on static/reveal.js, then the recorded states played through
+#        /app/ in Chromium. Needs Node 22 and the playwright package with its Chromium        ~10 seconds
+#   all  py and sim (default; sizes and client are not included, CI runs them)
 #
 # Build products go to a temp directory, so the working tree stays clean. Exits non-zero on the first failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:-all}"
-case "$mode" in all|py|sim|sizes) ;; *) echo "usage: bash sim/run_checks.sh [all|py|sim|sizes]" >&2; exit 2 ;; esac
+case "$mode" in all|py|sim|sizes|client) ;; *) echo "usage: bash sim/run_checks.sh [all|py|sim|sizes|client]" >&2; exit 2 ;; esac
 
 step() { printf '\n=== %s ===\n' "$*"; }
 
@@ -68,6 +70,15 @@ run_sizes() {
   cmp static/strategy-data.json "$tmp/table_sizes.json" && echo "identical"
 }
 
+run_client() {
+  step "reveal module unit tests"
+  node --test tools/client_tests/reveal.test.mjs
+  step "table client in a browser, played from recorded states"
+  python3 -m pip install -q -r requirements.txt
+  HOLDEM_PLUS_RATE_LIMITS=off node --test tools/client_tests/reveal.browser.test.js
+}
+
+if [ "$mode" = client ]; then run_client; printf '\nALL CHECKS PASSED (client)\n'; exit 0; fi
 if [ "$mode" = sizes ]; then run_sizes; printf '\nALL CHECKS PASSED (sizes)\n'; exit 0; fi
 [ "$mode" = sim ] || run_py
 [ "$mode" = py ]  || run_sim

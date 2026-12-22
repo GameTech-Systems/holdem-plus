@@ -36,6 +36,7 @@ import hashlib
 import json
 import logging
 import random
+import re
 import secrets
 import time
 import uuid
@@ -64,6 +65,24 @@ from tournament_structure import generate_default_schedule
 
 FIRST_TABLE = "T1"  # the only table of a single-table game
 log = logging.getLogger("holdem_plus")
+
+_TOKEN_IN_URL = re.compile(r"([?&]token=)[^&\s\"]+")
+
+
+class _HideTokens(logging.Filter):
+    """A browser cannot set headers on a WebSocket, so its guest token travels in the URL, and uvicorn logs the
+    URL of every one it accepts. Blank the token before the line is written."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _TOKEN_IN_URL.sub(r"\1hidden", a) if isinstance(a, str) else a for a in record.args
+            )
+        return True
+
+
+for _name in ("uvicorn.error", "uvicorn.access"):
+    logging.getLogger(_name).addFilter(_HideTokens())
 
 # Per-table cap on retained hand-history entries -- a memory bound for a
 # demo table left running a long time, not a meaningful limit in
