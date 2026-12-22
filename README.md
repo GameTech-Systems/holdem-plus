@@ -29,8 +29,10 @@ demo_showcase.py            three scripted, deterministic showcase hands (GET /d
 api.py                      REST + WebSocket layer
 persistence.py              optional SQLite copy of the games, so a restart keeps them
 example_usage.py            runnable orchestrator example
-test_*.py                   365 tests (pytest)
+test_*.py                   366 tests (pytest)
 static/index.html           the demo table client (vanilla JS), served at /app/; links to the Strategy Guide
+static/reveal.js            when and in what order the client replays a finished hand (no DOM)
+tools/client_tests/         recorded game states, and the tests that play them through the client
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
 static/operator.html        the game on one page for poker rooms (rules, dealing, Rabbit Runner, math, links)
 sim/                        C equity simulator, evaluator validation, run_checks.sh, replication notes
@@ -45,7 +47,8 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 365 passed
+bash sim/run_checks.sh py        # pytest: 366 passed
+bash sim/run_checks.sh client    # the table client's reveal tests (needs Node 22 and Playwright with Chromium)
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
 python3 example_usage.py         # orchestrator demo, no network
 uvicorn api:app --reload         # server on http://127.0.0.1:8000
@@ -107,7 +110,8 @@ next hand.
 card, turn and river, with the board at that point and, once no more betting is possible, every remaining
 player's hole cards) and `hand_descriptions` (`"Two Pair, Jacks and Fours"`, keyed like `revealed_hands`; the
 winner is read from `payouts`). Both are empty for a hand that ends by fold. `static/index.html` replays them on
-the felt with a Skip button. That replay is verified structurally (jsdom) but **not yet in a real browser**.
+the felt with a Skip button, in the order and at the pace set by `static/reveal.js`. The replay is tested in
+headless Chromium (`tools/client_tests/`); **no person has watched it on the deployed site**.
 
 **Live bet visibility.** The live `hand` payload carries `current_bet`, `pot_total` and each player's
 `bet_this_street`, public to every viewer.
@@ -146,5 +150,4 @@ To re-run everything: `bash sim/run_checks.sh sim`.
 
 Single-process: games live in memory (with an optional copy on disk), there is no auth beyond guest tokens, no
 action clock, and a reloaded page cannot take its seat back. The bundled
-client is a vanilla-JS placeholder; forking a mature poker client is the recommended path for a polished v1
-(`POLISH_PLAN.md`, Phase 4+).
+client is a vanilla-JS placeholder; a small Preact rewrite on the same API is planned (no fork, no build step).

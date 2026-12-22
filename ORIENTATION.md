@@ -1,7 +1,7 @@
 # Hold'em Plus: orientation (read this first)
 
 This file changes rarely. For what happened most recently read `HANDOFF.md`; for what to do next read
-`POLISH_PLAN.md`. Last reviewed 2026-11-25.
+`POLISH_PLAN.md`. Last reviewed 2026-12-22.
 
 ## What this project is
 
@@ -9,7 +9,8 @@ A play-money demo of **Hold'em Plus** (Texas Hold'em plus a third hole card deal
 best 5 of 8), built so poker rooms and casinos can try it. Three parts:
 
 1. **Game engine + API** (Python, FastAPI): plays real hands, tournaments, side pots, Rabbit Runner.
-2. **Demo client** (`static/index.html`, vanilla JS): the table at `/app/`, a scripted demo, hand history.
+2. **Demo client** (`static/index.html` and `static/reveal.js`, vanilla JS): the table at `/app/`, a scripted demo,
+   hand history.
 3. **Equity simulation + Strategy Guide** (`sim/`, C and Python; `static/strategy.html`): every number on the
    guide comes from `sim/holdem_plus_equity.c`.
 
@@ -26,10 +27,12 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 | `api.py` | REST + WebSocket layer. State in memory, single process; one game can span several tables. |
 | `persistence.py` | Optional SQLite copy of the games, on when `HOLDEM_PLUS_DB` is set. |
 | `demo_limits.py` | Per-IP rate limits, table and seat caps, idle cleanup for the public demo (used by `api.py`). |
-| `test_*.py` | 365 tests (`pytest -q`). |
+| `test_*.py` | 366 tests (`pytest -q`). |
+| `static/reveal.js` | When a finished hand is replayed on the felt, in what order and how fast. No DOM; the planned client imports it too. |
+| `tools/client_tests/` | States recorded from the API (`record_fixtures.py`) and the reveal tests: `bash sim/run_checks.sh client`. |
 | `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide; its numbers load from `static/strategy-data.json` (2 to 10 players). `static/operator.html` is the one-page summary for poker rooms; its numbers are `static/operator-numbers.json`, written by `sim/operator_numbers.py` (deterministic; `--check` compares). The guide's "Short stacks" section reads `static/fold-equity.json`, written by `sim/fold_equity.c` (push-or-fold model; see `sim/README.md`). |
 | `sim/` | C simulator, evaluator validation scripts, `run_checks.sh`, `README.md` (replication notes). |
-| `.github/workflows/` | `equity-sim.yml` (simulation), `tests.yml` (pytest), `unpack-zip.yml` (zip updates). |
+| `.github/workflows/` | `equity-sim.yml` (simulation), `tests.yml` (pytest, client tests), `unpack-zip.yml` (zip updates). |
 | `HANDOFF.md`, `POLISH_PLAN.md`, `docs/` | Current state, backlog, audit records. `docs/RULES.md`: the rules as the engine plays them. |
 | `Dockerfile`, `render.yaml`, `fly.toml`, `Procfile`, `DEPLOYMENT.md` | Deployment. |
 | `LICENSE`, `NOTICE`, `TRADEMARKS.md`, `CODE_OF_CONDUCT.md` | Legal. Edit by hand only. |
@@ -38,7 +41,7 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 
 1. `git clone https://github.com/GameTech-Systems/holdem-plus.git` (network access has varied between sessions;
    try it before assuming either way). If it works, the clone is the source of truth, not any pasted copy.
-2. `bash sim/run_checks.sh py` should end `365 passed`. `bash sim/run_checks.sh sim` (2 to 4 minutes on 4 cores) runs every
+2. `bash sim/run_checks.sh py` should end `366 passed`. `bash sim/run_checks.sh sim` (2 to 4 minutes on 4 cores) runs every
    simulator and evaluator check and confirms `static/strategy.html` still matches a fresh simulation exactly.
 3. Read `HANDOFF.md` section 0 and 1.
 
