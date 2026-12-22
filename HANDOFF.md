@@ -7,7 +7,7 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the new client is `/app/` (ledger S28)
+## 0. Latest session (2026-12-22): the new client is `/app/` (ledger S28, pull request #16)
 
 The Preact client moved from `static/next/` to `static/` and is served at `/app/`. The previous client is
 `static/legacy/index.html`, at `/app/legacy/`, **for one release; delete it after that** (with its half of
@@ -18,6 +18,10 @@ The old client no longer opens a second WebSocket when the player presses Start.
 on the current one and 3 of 8 on the old, the other 5 being screens it does not have); the browser pass on both, no
 failures. The links of the table pages, Strategy Guide, operator and stats pages answer 200. All in headless
 Chromium against a local server. **Nobody has clicked through the deployed site since the move.**
+
+**Outside review** (second round in `docs/AUDIT_2026-12_S5.md`): one small fix in `app.js`. It covered only
+`app.js`, `seats.js` and `demo.js`; the rest of the new client and the server changes got no answer from any
+free model and are still to be reviewed.
 
 Earlier sessions are in git history (`git show f21e318:HANDOFF.md`) and the audit records in `docs/`.
 

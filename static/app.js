@@ -90,7 +90,9 @@ async function api(path, opts = {}, token = guestToken) {
   });
   const body = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    throw Object.assign(new Error(body.detail || `Request failed: ${path}`), { status: resp.status });
+    // A body the server cannot read (422) comes back as a list of problems rather than a sentence.
+    const detail = Array.isArray(body.detail) ? body.detail.map((d) => d.msg).join("; ") : body.detail;
+    throw Object.assign(new Error(detail || `Request failed: ${path}`), { status: resp.status });
   }
   return body;
 }
