@@ -32,7 +32,7 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [x] S24 Client rewrite in Preact, session 1: tests that pin the reveal, then extract it (Sonnet · high)
 - [x] S25 New table client, session 1: setup, lobby, table and actions at /app/next/ (Sonnet · high)
 - [x] S26 New table client, session 2: history, demo, multiple tables and taking a seat back (Sonnet · high)
-- [~] S27 New table client, session 3: parity with the old client, then your click-through (Sonnet · medium)
+- [x] S27 New table client, session 3: parity with the old client, then your click-through (Sonnet · medium)
 
 ## Phase 5 · Audit rounds
 - [x] S19 Audit round A1: Claude Code pass over the checklist (Sonnet · high)

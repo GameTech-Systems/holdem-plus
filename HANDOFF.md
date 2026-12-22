@@ -7,7 +7,7 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the new table client matches the old one in the automated checks (ledger S27, pull request #14)
+## 0. Latest session (2026-12-22): the new table client matches the old one and passed the owner's click-through (ledger S27, pull request #14)
 
 `tools/browser_pass.js` takes the client's path as a third argument, and `next.browser.test.js` takes `CLIENT_PATH`;
 `bash sim/run_checks.sh client` runs the browser tests against both clients. Against `/app/`, the five tests of
@@ -20,8 +20,8 @@ check had been passing without looking at a single chart: it still asked for the
 
 **Verified.** 367 tests; `run_checks.sh client` (26 unit tests, 7 replay tests on each client, screen tests 2 of 2 on
 the old and 7 of 7 on the new); the browser pass on both clients, no failures and no console errors. All in headless
-Chromium against a local server. **S27 is not done: the owner's click-through of `/app/next/` on a real phone and
-laptop is open**, with the checklist at the end of `docs/BROWSER_PASS_2026-12.md`.
+Chromium against a local server. **The owner then reported the click-through of `/app/next/` as passed, so S27 is
+done.** The checklist is at the end of `docs/BROWSER_PASS_2026-12.md`.
 
 Earlier sessions are in git history (`git show e6673f2:HANDOFF.md`) and the audit records in `docs/`.
 
@@ -29,9 +29,8 @@ Earlier sessions are in git history (`git show e6673f2:HANDOFF.md`) and the audi
 
 ## 1. Do these next, in order
 
-1. The new client: the owner's click-through of `/app/next/` (checklist in `docs/BROWSER_PASS_2026-12.md`), then, in
-   its own session, make it `/app/` (the `../` links and the `../reveal.js` import change with it), keep the old one
-   at `/app/legacy/` for one release, then delete it.
+1. Make the new client `/app/`, in its own session (the `../` links and the `../reveal.js` import change with it),
+   keep the old one at `/app/legacy/` for one release, then delete it.
 2. Owner's click-through of the deployed site on a real phone and laptop (ledger S2), using
    `docs/BROWSER_PASS_2026-12.md` as the checklist. Then audit round A5, a human expert review (ledger S23).
 3. Hosting: the free plan still has cold starts and loses tables on every restart. Keeping them now needs only a
