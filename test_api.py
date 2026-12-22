@@ -70,6 +70,12 @@ def join(table_id: str, player_id: str) -> None:
     assert resp.status_code == 200
 
 
+def start(table_id: str):
+    """Start the table as its first seated player, as the lobby's button does."""
+    seated = client.get(f"/tables/{table_id}/state").json()["seated_players"]
+    return client.post(f"/tables/{table_id}/start", json={"player_id": seated[0]})
+
+
 # ---------------------------------------------------------------------------
 # Basic REST flow
 # ---------------------------------------------------------------------------
@@ -133,7 +139,7 @@ def test_join_full_table_rejected():
 def test_start_requires_at_least_two_players():
     table_id = make_table()
     join(table_id, make_guest())
-    resp = client.post(f"/tables/{table_id}/start")
+    resp = start(table_id)
     assert resp.status_code == 400
 
 
@@ -143,7 +149,7 @@ def test_start_deals_a_hand_and_state_reflects_blinds():
     join(table_id, p0)
     join(table_id, p1)
 
-    resp = client.post(f"/tables/{table_id}/start")
+    resp = start(table_id)
     assert resp.status_code == 200
     assert resp.json()["status"] == "in_progress"
 
@@ -158,7 +164,7 @@ def test_join_after_start_is_rejected():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     resp = client.post(f"/tables/{table_id}/join", json={"player_id": make_guest()})
     assert resp.status_code == 400
@@ -173,7 +179,7 @@ def test_hole_cards_hidden_from_other_players_mid_hand():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state_for_p0 = client.get(f"/tables/{table_id}/state", params={"player_id": p0}).json()
     own_entry = next(p for p in state_for_p0["hand"]["players"] if p["player_id"] == p0)
@@ -190,7 +196,7 @@ def test_spectator_view_shows_no_hole_cards_at_all():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     spectator_state = client.get(f"/tables/{table_id}/state").json()  # no player_id param
     assert all(p["hole_cards"] is None for p in spectator_state["hand"]["players"])
@@ -201,7 +207,7 @@ def test_only_current_actor_gets_legal_actions_in_their_own_view():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     current_actor = state["hand"]["current_actor"]
@@ -223,7 +229,7 @@ def test_full_hand_via_rest_actions_starts_a_new_hand_after():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     stacks_before = dict(state["stacks"])
@@ -255,7 +261,7 @@ def test_action_with_unknown_action_type_returns_400():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     resp = client.post(
         f"/tables/{table_id}/actions",
@@ -269,7 +275,7 @@ def test_action_out_of_turn_returns_400():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     actor = state["hand"]["current_actor"]
@@ -291,7 +297,7 @@ def test_websocket_receives_initial_state_on_connect():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     with client.websocket_connect(f"/ws/tables/{table_id}?player_id={p0}") as ws:
         first_message = ws.receive_json()
@@ -304,7 +310,7 @@ def test_websocket_action_broadcasts_updated_state_to_both_players():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     actor = state["hand"]["current_actor"]
@@ -333,7 +339,7 @@ def test_websocket_rejects_action_without_player_id():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     with client.websocket_connect(f"/ws/tables/{table_id}") as ws:  # no ?player_id=
         ws.receive_json()  # initial state
@@ -393,7 +399,7 @@ def test_hand_completion_response_includes_last_hand_payout():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     body = _play_to_first_hand_completion(table_id)
 
@@ -414,7 +420,7 @@ def test_last_hand_persists_on_subsequent_polls_until_next_hand_finishes():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_to_first_hand_completion(table_id)
 
@@ -428,7 +434,7 @@ def test_websocket_broadcast_after_hand_completion_includes_last_hand():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     with client.websocket_connect(f"/ws/tables/{table_id}?player_id={p0}") as ws0, \
          client.websocket_connect(f"/ws/tables/{table_id}?player_id={p1}") as ws1:
@@ -534,7 +540,7 @@ def test_rabbit_hunt_succeeds_via_api_immediately_after_eligible_fold():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     folder = _play_heads_up_to_turn_fold(table_id)
 
@@ -556,7 +562,7 @@ def test_rabbit_hunt_fee_is_reflected_in_ongoing_tournament_stack():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     folder = _play_heads_up_to_turn_fold(table_id)
     stack_before = client.get(f"/tables/{table_id}/state").json()["stacks"][folder]
@@ -583,7 +589,7 @@ def test_last_hand_rabbit_hunt_eligible_is_scoped_to_the_right_player():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     folder = _play_heads_up_to_turn_fold(table_id)
     winner = p1 if folder == p0 else p0
@@ -600,7 +606,7 @@ def test_rabbit_hunt_via_api_still_rejects_second_attempt():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     folder = _play_heads_up_to_turn_fold(table_id)
     first = client.post(f"/tables/{table_id}/rabbit-hunt", json={"player_id": folder})
@@ -614,7 +620,7 @@ def test_rabbit_hunt_over_websocket_also_works_and_updates_stacks():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     folder = _play_heads_up_to_turn_fold(table_id)
     stack_before = client.get(f"/tables/{table_id}/state").json()["stacks"][folder]
@@ -634,7 +640,7 @@ def test_rabbit_hunt_rest_endpoint_rejects_ineligible_player():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     # Hand just started -- nobody has folded on the turn/river yet, so
     # rabbit hunt must be rejected regardless of who asks.
@@ -682,7 +688,7 @@ def test_blinds_never_escalate_without_the_clock_sync_bug_reproduced():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     for _ in range(10):
         state = client.get(f"/tables/{table_id}/state").json()
@@ -704,7 +710,7 @@ def test_backdating_table_start_advances_blinds_on_the_next_hand():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     session = TABLES[table_id]
     session.started_at = time.time() - 1200
@@ -731,7 +737,7 @@ def test_analytics_endpoint_before_any_hand_completes():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     summary = client.get(f"/tables/{table_id}/analytics").json()
     assert summary["hands_recorded"] == 0
@@ -747,7 +753,7 @@ def test_analytics_endpoint_reflects_completed_hands():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_to_first_hand_completion(table_id)
 
@@ -777,7 +783,7 @@ def test_feedback_is_reflected_in_analytics_summary():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     resp = client.post(f"/tables/{table_id}/feedback", json={"player_id": p0, "thumbs_up": True})
     assert resp.status_code == 200
@@ -832,7 +838,7 @@ def test_three_handed_shallow_stacks_reach_multiway_all_ins_via_api_with_chips_c
     guests = [make_guest() for _ in range(3)]
     for g in guests:
         join(table_id, g)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     stacks_before = dict(client.get(f"/tables/{table_id}/state").json()["stacks"])
     total_chips = sum(stacks_before.values())
@@ -881,7 +887,7 @@ def test_fold_at_every_street_ends_hand_cleanly_and_conserves_chips(n_clears):
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     stacks_before = dict(client.get(f"/tables/{table_id}/state").json()["stacks"])
 
@@ -985,7 +991,7 @@ def test_hand_history_empty_before_any_hand_completes():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     assert client.get(f"/tables/{table_id}/hands").json() == {"hands": [], "total_hands_played": 0, "hands_retained": 0}
 
@@ -1009,7 +1015,7 @@ def test_state_reports_hands_completed_count():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     assert client.get(f"/tables/{table_id}/state").json()["hands_completed"] == 0
     _play_to_first_hand_completion(table_id)
@@ -1026,7 +1032,7 @@ def test_hand_history_records_every_hand_not_just_the_last_one():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_until_hands_completed(table_id, 3)
 
@@ -1040,7 +1046,7 @@ def test_hand_history_entry_has_board_payouts_and_no_rabbit_hunt_by_default():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_to_first_hand_completion(table_id)
 
@@ -1057,7 +1063,7 @@ def test_hand_history_records_a_fold_without_showdown_correctly():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     folder = state["hand"]["current_actor"]
@@ -1075,7 +1081,7 @@ def test_hand_history_limit_param_restricts_and_keeps_recency_order():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_until_hands_completed(table_id, 4)
 
@@ -1089,7 +1095,7 @@ def test_hand_history_rejects_non_positive_limit():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     resp = client.get(f"/tables/{table_id}/hands", params={"limit": 0})
     assert resp.status_code == 400
@@ -1100,7 +1106,7 @@ def test_hand_history_reflects_rabbit_hunt_once_used_via_rest():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     folder = _play_heads_up_to_turn_fold(table_id)
     rh = client.post(f"/tables/{table_id}/rabbit-hunt", json={"player_id": folder}).json()
@@ -1114,7 +1120,7 @@ def test_hand_history_reflects_rabbit_hunt_used_over_websocket():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     folder = _play_heads_up_to_turn_fold(table_id)
     with client.websocket_connect(f"/ws/tables/{table_id}?player_id={folder}") as ws:
@@ -1144,7 +1150,7 @@ def test_live_hand_reports_current_bet_and_pot_total_preflop():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     # heads-up: sb=1, bb=2 already posted -- current bet to match preflop
@@ -1164,7 +1170,7 @@ def test_bet_amount_is_visible_to_the_non_acting_player():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     actor = state["hand"]["current_actor"]
@@ -1188,7 +1194,7 @@ def test_bet_this_street_resets_between_streets():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     # close out preflop with calls/checks so we land on flop betting
     _check_or_call_current_actor(table_id)
@@ -1218,7 +1224,7 @@ def test_last_hand_includes_a_stable_hand_number():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_to_first_hand_completion(table_id)
     state = client.get(f"/tables/{table_id}/state").json()
@@ -1245,7 +1251,7 @@ def test_hand_history_storage_is_capped_but_lifetime_count_is_not(monkeypatch):
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_until_hands_completed(table_id, 5)
 
@@ -1274,7 +1280,7 @@ def test_hand_history_entry_includes_runout_for_a_checked_down_hand():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_to_first_hand_completion(table_id)
 
@@ -1289,7 +1295,7 @@ def test_runout_reveals_both_hole_card_sets_once_both_players_are_all_in():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     actor = state["hand"]["current_actor"]
@@ -1308,7 +1314,7 @@ def test_runout_is_empty_when_the_hand_ends_by_a_preflop_fold():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     folder = state["hand"]["current_actor"]
@@ -1323,7 +1329,7 @@ def test_last_hand_includes_the_same_runout_as_the_history_entry():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_to_first_hand_completion(table_id)
 
@@ -1337,7 +1343,7 @@ def test_hand_history_entry_includes_showdown_hand_descriptions():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_to_first_hand_completion(table_id)
 
@@ -1352,7 +1358,7 @@ def test_hand_descriptions_empty_when_the_hand_ends_by_fold():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     state = client.get(f"/tables/{table_id}/state").json()
     folder = state["hand"]["current_actor"]
@@ -1367,7 +1373,7 @@ def test_last_hand_hand_descriptions_match_the_history_entry():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
 
     _play_to_first_hand_completion(table_id)
 
@@ -1418,7 +1424,7 @@ def _three_way_all_in_side_pot_table(monkeypatch, seed: int):
     players = [make_guest(n) for n in ("Short", "Big1", "Big2")]
     for p in players:
         join(table_id, p)
-    assert client.post(f"/tables/{table_id}/start").status_code == 200
+    assert start(table_id).status_code == 200
     for _ in range(6):
         state = client.get(f"/tables/{table_id}/state").json()
         if state["hands_completed"] >= 1:
@@ -1470,7 +1476,7 @@ def test_hand_history_reports_how_many_hands_are_retained():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
     _play_to_first_hand_completion(table_id)
     data = client.get(f"/tables/{table_id}/hands?limit=1").json()
     assert data["hands_retained"] == 1 and data["total_hands_played"] == 1
@@ -1548,7 +1554,7 @@ def test_analytics_includes_both_reference_baselines_and_showdown_count():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
     _play_to_first_hand_completion(table_id)
     data = client.get(f"/tables/{table_id}/analytics").json()
     for key in ("standard_holdem_baseline", "holdem_plus_baseline"):
@@ -1592,7 +1598,7 @@ def test_last_hand_reports_stacks_before_the_pot_is_paid():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
     actor = client.get(f"/tables/{table_id}/state").json()["hand"]["current_actor"]
     other = p1 if actor == p0 else p0
     client.post(f"/tables/{table_id}/actions", json={"player_id": actor, "action_type": "ALL_IN"})
@@ -1608,7 +1614,7 @@ def test_stacks_before_payout_after_a_preflop_fold():
     p0, p1 = make_guest(), make_guest()
     join(table_id, p0)
     join(table_id, p1)
-    client.post(f"/tables/{table_id}/start")
+    start(table_id)
     hand = client.get(f"/tables/{table_id}/state").json()["hand"]
     folder = hand["current_actor"]
     folder_bet = next(p["bet_this_street"] for p in hand["players"] if p["player_id"] == folder)
@@ -1646,7 +1652,7 @@ def _started_heads_up_table():
     tid = make_table(max_seats=2)
     join(tid, p0)
     join(tid, p1)
-    assert client.post(f"/tables/{tid}/start").status_code == 200
+    assert start(tid).status_code == 200
     return tid, p0, p1
 
 

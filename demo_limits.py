@@ -7,6 +7,7 @@ which matches the rest of the demo: one Render instance, no database.
 
 - RateLimiter: a fixed-window counter per (client, bucket). Cheap, easy
   to reason about, and good enough to stop a script hammering one route.
+- security_headers(): the response headers every page and API reply gets.
 - client_key(): the caller's address. Render sits behind Cloudflare, which
   sets CF-Connecting-IP / True-Client-IP to the real client and cannot be
   overridden from outside; failing those, the first X-Forwarded-For entry
@@ -34,9 +35,32 @@ MAX_SEATS = 10
 MIN_STARTING_STACK = 10
 MAX_STARTING_STACK = 100_000
 MAX_GUESTS = 5_000
-MAX_SOCKETS_PER_TABLE = 40          # players plus spectators on one table's WebSocket
+MAX_TABLES_PER_CLIENT = 5           # open tables one visitor can hold; a further one replaces their oldest
+MAX_SPECTATOR_SOCKETS = 30          # WebSockets on one table that are not a seated player's
+MAX_SOCKETS_PER_PLAYER = 3          # tabs or reconnects per seated player; spectators cannot use these
+MAX_BODY_BYTES = 16 * 1024          # no request the demo accepts is anywhere near this
+MAX_WS_MESSAGE_CHARS = 4 * 1024
 TABLE_IDLE_SECONDS = 2 * 60 * 60     # a table nobody has touched for 2 hours is removed
 GUEST_IDLE_SECONDS = 6 * 60 * 60     # an unseated guest id expires after 6 hours
+
+
+# The pages use inline scripts and styles and load nothing from another origin.
+SECURITY_HEADERS: Dict[str, str] = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; "
+        "form-action 'self'; frame-ancestors 'self'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000",
+}
+
+
+def docs_enabled() -> bool:
+    """The interactive API docs are off unless HOLDEM_PLUS_DOCS=on (local development)."""
+    return os.environ.get("HOLDEM_PLUS_DOCS", "off").lower() == "on"
 
 
 def bucket_for(method: str, path: str) -> Optional[str]:
