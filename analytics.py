@@ -62,6 +62,7 @@ class HandRecord:
     pot_total: int
     went_to_showdown: bool
     showdown_categories: Tuple[HandCategory, ...]  # one entry per revealed hand
+    table_id: str = ""            # which table of a multi-table game
 
 
 def build_hand_record(
@@ -71,6 +72,7 @@ def build_hand_record(
     big_blind: int,
     elapsed_seconds: int,
     num_dealt_in: int,
+    table_id: str = "",
 ) -> HandRecord:
     """
     Derives a HandRecord from a completed hand's HandResult plus the
@@ -98,6 +100,7 @@ def build_hand_record(
         pot_total=sum(result.payouts.values()),
         went_to_showdown=bool(result.revealed_hands),
         showdown_categories=showdown_categories,
+        table_id=table_id,
     )
 
 
@@ -150,14 +153,18 @@ class AnalyticsLog:
         rate between (a single hand has no elapsed interval to divide
         by). Uses len(records) - 1 intervals spanning the recorded
         elapsed-time range, scaled to a per-hour rate -- the standard
-        way poker software reports table speed.
+        way poker software reports table speed. With several tables the
+        intervals and time spans are added up table by table, so the answer
+        is still the speed of one table and not of all of them together.
         """
-        if len(self.records) < 2:
+        by_table: Dict[str, List[int]] = {}
+        for r in self.records:
+            by_table.setdefault(r.table_id, []).append(r.elapsed_seconds)
+        intervals = sum(len(times) - 1 for times in by_table.values())
+        elapsed = sum(times[-1] - times[0] for times in by_table.values())
+        if intervals < 1 or elapsed <= 0:
             return None
-        elapsed = self.records[-1].elapsed_seconds - self.records[0].elapsed_seconds
-        if elapsed <= 0:
-            return None
-        return (len(self.records) - 1) / elapsed * 3600
+        return intervals / elapsed * 3600
 
     def average_pot_in_big_blinds(self) -> Optional[float]:
         ratios = [r.pot_total / r.big_blind for r in self.records if r.big_blind > 0]

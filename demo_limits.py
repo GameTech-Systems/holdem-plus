@@ -31,7 +31,9 @@ RATE_LIMITS: Dict[str, Tuple[int, int]] = {
 }
 
 MAX_OPEN_TABLES = 200
-MAX_SEATS = 10
+MAX_SEATS = 10                      # seats at one table
+MAX_PLAYERS = 30                    # players in one game spread over several tables
+MIN_MULTI_TABLE_SIZE = 3            # with 2-seat tables a third player could wait for ever
 MIN_STARTING_STACK = 10
 MAX_STARTING_STACK = 100_000
 MAX_GUESTS = 5_000
