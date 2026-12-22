@@ -26,7 +26,7 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [ ] S15 Pre-pitch audit round and docs sweep (Sonnet · high)
 
 ## Phase 4 · Beyond the demo
-- [ ] S16 Persistence and multiple tables in the public API (Sonnet · high)
+- [x] S16 Persistence and multiple tables in the public API (Sonnet · high)
 - [ ] S17 Decide on a mature table client (fork) or keep the vanilla client (owner, with chat)
 - [x] S18 Position-aware, fold-equity simulation beside the equity simulator (Opus · high)
 

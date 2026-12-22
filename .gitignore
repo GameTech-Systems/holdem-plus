@@ -9,3 +9,8 @@ venv/
 # local build products from sim/README.md (never commit the binary)
 /equity
 /results.json
+
+# saved games (HOLDEM_PLUS_DB): they hold hidden cards
+*.db
+*.db-wal
+*.db-shm
