@@ -7,7 +7,7 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the new table client, the rest of the screens (ledger S26)
+## 0. Latest session (2026-12-22): the new table client, the rest of the screens (ledger S26, pull request #13)
 
 Third session of the Preact rewrite. **`/app/next/` now has hand history, the scripted demo, a create control and
 table switcher for games over several tables, and a reload or new tab can take its seat back.** `/app/` is untouched.
