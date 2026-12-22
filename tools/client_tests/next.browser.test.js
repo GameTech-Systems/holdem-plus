@@ -1,5 +1,6 @@
-// What only the new table client has tested here: taking a seat back, hand history, the scripted demo and games
-// over several tables. Unlike reveal.browser.test.js these run against a real server, with the other players
+// The screens around the table: taking a seat back, hand history, the scripted demo and games over several tables.
+// The client is /app/next/ unless CLIENT_PATH says otherwise. Against /app/ only the screens both clients have run
+// (hand history and the demo); seats kept across reloads and switching tables exist only in the new one. Unlike reveal.browser.test.js these run against a real server, with the other players
 // played through the API.
 //
 //   node --test tools/client_tests/next.browser.test.js
@@ -15,6 +16,8 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
+const CLIENT_PATH = process.env.CLIENT_PATH || '/app/next/';
+const newOnly = { skip: CLIENT_PATH === '/app/' && 'only the new client has this screen' };
 
 let server, base, browser;
 
@@ -95,7 +98,7 @@ async function openPage(t, context) {
     if (m.type() === 'error' && !/status of (403|404)/.test(m.text())) errors.push(`console: ${m.text()}`);
   });
   await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
-  await page.goto(`${base}/app/next/`);
+  await page.goto(`${base}${CLIENT_PATH}`);
   return { context, page, noErrors: () => assert.deepEqual(errors, []) };
 }
 
@@ -112,18 +115,19 @@ async function newTable(page, name) {
 /** A started two-player table: the browser is Ann, the API plays Bo. */
 async function headsUp(t) {
   const tab = await openPage(t);
+  const guest = tab.page.waitForResponse((r) => r.url().endsWith('/guest')).then((r) => r.json());
   const tableId = await newTable(tab.page, 'Ann');
   const bo = await apiPlayer('Bo', tableId);
   await tab.page.click('#btn-start-table');
   await tab.page.waitForSelector('#seats .seat.you');
-  return { ...tab, tableId, bo };
+  return { ...tab, tableId, bo, ann: await guest };
 }
 
 const seatNames = (page) => page.locator('#seats .seat .name').allTextContents();
 
 // ---------- taking a seat back ----------
 
-test('a reload keeps the seat, and it can still act', async (t) => {
+test('a reload keeps the seat, and it can still act', newOnly, async (t) => {
   const { page, tableId, bo, noErrors } = await headsUp(t);
   const before = await seatNames(page);
   await page.reload();
@@ -140,7 +144,7 @@ test('a reload keeps the seat, and it can still act', async (t) => {
   noErrors();
 });
 
-test('a new tab offers the seat and takes it back on a click; a second player can still sit down', async (t) => {
+test('a new tab offers the seat and takes it back on a click; a second player can still sit down', newOnly, async (t) => {
   const first = await openPage(t);
   const tableId = await newTable(first.page, 'Ann');
 
@@ -173,7 +177,7 @@ test('a new tab offers the seat and takes it back on a click; a second player ca
   third.noErrors();
 });
 
-test('a seat at a table that is gone is dropped, and a forgotten one stays forgotten', async (t) => {
+test('a seat at a table that is gone is dropped, and a forgotten one stays forgotten', newOnly, async (t) => {
   const tab = await openPage(t);
   const tableId = await newTable(tab.page, 'Ann');
   await tab.page.evaluate(() => {
@@ -194,7 +198,7 @@ test('a seat at a table that is gone is dropped, and a forgotten one stays forgo
   tab.noErrors();
 });
 
-test('a reload of a tab whose table is gone says so and offers a new one', async (t) => {
+test('a reload of a tab whose table is gone says so and offers a new one', newOnly, async (t) => {
   const tab = await openPage(t);
   await newTable(tab.page, 'Ann');
   await tab.page.evaluate(() => {
@@ -210,9 +214,7 @@ test('a reload of a tab whose table is gone says so and offers a new one', async
 // ---------- hand history ----------
 
 test('hand history lists finished hands and keeps up while open', async (t) => {
-  const { page, tableId, bo, noErrors } = await headsUp(t);
-  const me = await page.evaluate(() => JSON.parse(sessionStorage.getItem('holdemplus.seat')));
-  const ann = { player_id: me.playerId, token: me.token };
+  const { page, tableId, bo, ann, noErrors } = await headsUp(t);
   const playHand = async () => {
     const { hands_completed: done, hand } = await stateOf(tableId);
     await moveFor(tableId, hand.current_actor === ann.player_id ? ann : bo);
@@ -262,7 +264,7 @@ test('the demo plays, skips, keeps the hands played and can be left', async (t) 
 
   await page.click('#btn-exit-demo');
   await page.waitForSelector('#setup-panel', { state: 'visible' });
-  assert.equal(await page.locator('#demo-panel').count(), 0);
+  assert.equal(await page.locator('#demo-panel').isVisible(), false);
   await page.click('#btn-watch-demo'); // again, from the first hand
   await page.waitForSelector('#demo-seats .demo-seat');
   assert.equal(await text(page, '#demo-hand-title'), script[0].title);
@@ -271,7 +273,7 @@ test('the demo plays, skips, keeps the hands played and can be left', async (t) 
 
 // ---------- several tables ----------
 
-test('a game over several tables: create it, look at another table, be brought back for your turn', async (t) => {
+test('a game over several tables: create it, look at another table, be brought back for your turn', newOnly, async (t) => {
   const tab = await openPage(t);
   const { page } = tab;
   await page.fill('#display-name', 'Ann');

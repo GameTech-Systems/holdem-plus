@@ -1,5 +1,5 @@
 // Automated browser pass of the Hold'em Plus demo (ledger step S1).
-// Usage: node pass.js <baseUrl> <outDir>
+// Usage: node tools/browser_pass.js <baseUrl> <outDir> [clientPath]   (clientPath: /app/, the default, or /app/next/)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -8,6 +8,7 @@ const path = require('path');
 //   HOLDEM_PLUS_RATE_LIMITS=off uvicorn api:app --port 8000 && node tools/browser_pass.js
 const BASE = process.argv[2] || 'http://localhost:8000';
 const OUT = process.argv[3] || '/tmp/s1-out';
+const CLIENT = process.argv[4] || '/app/';
 fs.mkdirSync(OUT, { recursive: true });
 
 const VIEWPORTS = {
@@ -39,7 +40,7 @@ async function overflowX(page) {
 // ---- table helpers ----
 async function seatPlayers(vpName, n, name0 = 'Ann') {
   const host = await newPage(vpName);
-  await host.goto(BASE + '/app/');
+  await host.goto(BASE + CLIENT);
   await host.fill('#display-name', name0);
   await host.click('#btn-new-table');
   await host.waitForSelector('#lobby-panel', { state: 'visible' });
@@ -47,7 +48,7 @@ async function seatPlayers(vpName, n, name0 = 'Ann') {
   const pages = [host];
   for (let i = 1; i < n; i++) {
     const p = await newPage(vpName);
-    await p.goto(BASE + '/app/');
+    await p.goto(BASE + CLIENT);
     await p.fill('#display-name', ['Ann', 'Bo', 'Cy', 'Di', 'Ed', 'Flo'][i]);
     await p.fill('#join-table-id', tableId);
     await p.click('#btn-join-table');
@@ -109,11 +110,11 @@ async function main() {
   // ---- 1. Landing page and cross-link at each width ----
   for (const vp of Object.keys(VIEWPORTS)) {
     const p = await newPage(vp);
-    await p.goto(BASE + '/app/');
+    await p.goto(BASE + CLIENT);
     const f = await shot(p, `01-landing-${vp}`, { fullPage: true });
     const ov = await overflowX(p);
     const nav = await p.locator('header .topnav').boundingBox();
-    const linkBox = await p.locator('header .topnav a[href="strategy.html"]').boundingBox();
+    const linkBox = await p.locator('header .topnav a[href$="strategy.html"]').boundingBox();
     note(`landing-${vp}`, ov > 0 ? 'BROKEN' : 'OK', `horizontal overflow ${ov}px; cross-link nav height ${Math.round(nav.height)}px, link ${Math.round(linkBox.width)}x${Math.round(linkBox.height)}`, f);
     await p.context().close();
   }
@@ -123,25 +124,27 @@ async function main() {
     const p = await newPage(vp);
     await p.goto(BASE + '/app/strategy.html');
     const views = await p.$$eval('#view option', (o) => o.map((x) => x.value));
-    const opps = await p.$$eval('#opp option', (o) => o.map((x) => x.value));
+    const sizes = ['2', '6'];
     let bad = [];
+    await p.waitForFunction(() => document.querySelectorAll('#grid .c').length === 169);
     for (const v of views) {
       await p.selectOption('#view', v);
-      for (const o of opps) {
-        if (await p.$eval('#opp', (s) => s.disabled)) { if (o !== opps[0]) continue; }
-        else await p.selectOption('#opp', o);
+      for (const n of sizes) {
+        // Some views compare two-player numbers only and switch the player slider off.
+        const fixed = await p.$eval('#np', (s) => s.disabled);
+        if (fixed && n !== sizes[0]) continue;
+        if (!fixed) await p.fill('#np', n);
         await p.waitForTimeout(80);
         const cells = await p.$$eval('#grid .c', (c) => c.length);
-        const disabled = await p.$eval('#opp', (s) => s.disabled);
-        if (cells !== 169) bad.push(`${v}/${o}: ${cells} cells`);
+        const label = await p.textContent('#npout');
+        if (cells !== 169 || (!fixed && !label.startsWith(n))) bad.push(`${v}/${n}: ${cells} cells, "${label}"`);
         if ((vp !== 'tablet') && ['t', 'd'].includes(v)) {
           await p.locator('#grid').scrollIntoViewIfNeeded();
-          await shot(p, `02-guide-${vp}-${v}-opp${o}`);
+          await shot(p, `02-guide-${vp}-${v}-np${n}`);
         }
-        void disabled;
       }
     }
-    note(`guide-views-${vp}`, bad.length ? 'BROKEN' : 'OK', bad.length ? bad.join('; ') : `${views.length} views x ${opps.length} table sizes each draw 169 cells`);
+    note(`guide-views-${vp}`, bad.length ? 'BROKEN' : 'OK', bad.length ? bad.join('; ') : `${views.length} views each draw 169 cells, heads-up and 6-handed where the view has a choice`);
     const gridBox = await p.locator('#grid').boundingBox();
     const ov = await overflowX(p);
     note(`guide-layout-${vp}`, ov > 0 ? 'BROKEN' : 'OK', `page overflow ${ov}px; chart ${Math.round(gridBox.width)}px wide (scrolls inside its box on narrow screens)`);
@@ -169,7 +172,7 @@ async function main() {
   // ---- 3. Scripted demo ----
   for (const vp of ['phone', 'desktop']) {
     const p = await newPage(vp);
-    await p.goto(BASE + '/app/');
+    await p.goto(BASE + CLIENT);
     await p.click('#btn-watch-demo');
     await p.waitForSelector('#demo-panel', { state: 'visible' });
     await p.waitForTimeout(4000);

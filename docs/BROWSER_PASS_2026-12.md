@@ -7,8 +7,11 @@ unfixed code, `after-*` with the fixes in this change); the raw check output is 
 
 ```
 python3 -m uvicorn api:app --port 8000 &
-node tools/browser_pass.js http://localhost:8000 /tmp/browser-pass
+node tools/browser_pass.js http://localhost:8000 /tmp/browser-pass            # /app/
+node tools/browser_pass.js http://localhost:8000 /tmp/browser-pass /app/next/  # the new client
 ```
+
+Start the server with `HOLDEM_PLUS_RATE_LIMITS=off`. The findings below are from the first pass, on the old client.
 
 **Where it ran.** The session's container could not reach `holdem-plus-demo.onrender.com` (network policy), so the
 full scripted pass ran against the same `main` code served locally (`a82c7a2`, which is what Render deploys). The
@@ -63,3 +66,24 @@ rule asks for. That is the next step (the owner's click-through), using this rep
   clears the stale highlight and bet.
 - `api.py`: `display_names` on the table state; display names trimmed and capped.
 - `test_api.py`: two tests for the above (246 pass).
+
+## Owner's click-through of the new client
+
+On a real phone and a real laptop, at https://holdem-plus-demo.onrender.com/app/next/ . The first visit after idle
+takes about half a minute. Two players can be two tabs, or the phone and the laptop (join with the table id).
+
+| Check | Phone | Laptop |
+|---|---|---|
+| Watch the demo to the end; Skip ahead; open "Hands played so far"; Exit demo | | |
+| Make a table, join it as a second player, start | | |
+| Raise; the other player sees the size of the bet and how much it is to call; the amount box is easy to type in | | |
+| Play a hand to showdown; the hands turn up one step at a time and the winner is clear | | |
+| Both all in; the replay is readable; Skip cuts it short | | |
+| Fold on the turn, then "Rabbit hunt that fold" | | |
+| Open Hand history and one hand in it | | |
+| Reload: you are back in your seat | | |
+| Close the tab, open the page again, "Take your seat back" | | |
+| 6 players: no seat covers another or the board | | |
+| Several tables: 6 players at tables of 3; look at the other table; you are brought back for your turn | | |
+| Strategy Guide and "For poker rooms" links open | | |
+| Nothing scrolls sideways; buttons are big enough to tap | | |
