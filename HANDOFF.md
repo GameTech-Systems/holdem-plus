@@ -7,34 +7,36 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the new table client, first screens (ledger S25, pull request #12)
+## 0. Latest session (2026-12-22): the new table client, the rest of the screens (ledger S26, pull request #13)
 
-Second session of the Preact rewrite. **`/app/next/` has setup, lobby, table and actions**, on the same API, with no
-build step: `static/next/` (`app.js` session, network and the view `reveal.js` draws through; `views.js` markup;
-`vendor/` Preact 11.3.0 and htm 3.1.1, unchanged, with their licences). `/app/` is untouched.
+Third session of the Preact rewrite. **`/app/next/` now has hand history, the scripted demo, a create control and
+table switcher for games over several tables, and a reload or new tab can take its seat back.** `/app/` is untouched.
+New in `static/next/`: `panels.js` (demo and history markup), `demo.js` (the demo's pacing) and `seats.js` (saved
+seats); the last two have no DOM.
 
-**Not there yet:** the scripted demo, hand history, a create control and switcher for multi-table games, and taking a
-seat back after a reload. Joining a multi-table game made through the API does work, and follows the player.
+**Seats.** The player id and token are now kept in the browser. A reload goes straight back to the tab's own seat
+(`sessionStorage`). A new tab is not seated by itself, so two tabs can still be two players: it lists the saved seats
+(`localStorage`, at most 10) with "Take your seat back" and "Forget". A seat is only sent to the server that issued
+it, so a link with another `?api=` gets no token. Seats whose table is gone or finished are dropped. Anyone using the
+same browser can take a saved seat. Checking the list reads each table, which restarts its 2-hour idle timer.
 
-**Differences from the old client, on purpose.** "Could not start" shows in the lobby (the old page writes it to a log
-that is hidden there). One WebSocket per page: the old one opens two for whoever presses Start. A typed amount stays
-until the betting changes, and the box says "raise to" when it means that.
+**Several tables.** The switcher shows any table. There is no action clock, so while another table is up the page
+asks for its own table's state every 2 seconds and goes back there when it is this player's turn.
 
-**Verified.** 367 tests, 17 unit tests, and the 7 browser tests against both clients (`CLIENT_PATH`). Against a live
-local server, the table parts of `tools/browser_pass.js` gave the same results on both (a scratch copy with the guide,
-demo and history steps cut; the committed script still targets `/app/` only). **No person has clicked through
-`/app/next/`**, and the owner's click-through of `/app/` (ledger S2) is still open.
+**Verified.** 367 tests, 26 unit tests, the 7 replay tests against both clients, and 7 new browser tests of these
+screens against a real server (`tools/client_tests/next.browser.test.js`). Screens were also looked at, at laptop and
+phone widths, in headless Chromium. **No person has clicked through `/app/next/`**, and the owner's click-through of
+`/app/` (ledger S2) is still open.
 
-Earlier sessions are in git history (`git show ffdf3a6:HANDOFF.md`) and the audit records in `docs/`.
+Earlier sessions are in git history (`git show e6673f2:HANDOFF.md`) and the audit records in `docs/`.
 
 ---
 
 ## 1. Do these next, in order
 
-1. The new client, one session each: (b) hand history, scripted demo, multi-table create control and table switcher,
-   taking a seat back after a reload; (c) parity: `tools/browser_pass.js` against both (it needs a path argument, and
-   its `href="strategy.html"` selector does not match the new page's `../strategy.html`), then the owner's
-   click-through; (d) make it `/app/` (the `../` links and the `../reveal.js` import change with it), keep the old one
+1. The new client, one session each: (c) parity: `tools/browser_pass.js` against both (it needs a path argument, and
+   its `href="strategy.html"` selector does not match the new page's `../strategy.html`; element ids and classes
+   match the old page's), then the owner's click-through; (d) make it `/app/` (the `../` links and the `../reveal.js` import change with it), keep the old one
    at `/app/legacy/` for one release, then delete it.
 2. Owner's click-through of the deployed site on a real phone and laptop (ledger S2), using
    `docs/BROWSER_PASS_2026-12.md` as the checklist. Then audit round A5, a human expert review (ledger S23).
@@ -77,8 +79,8 @@ or the guide's numbers, regenerate, then run `bash sim/run_checks.sh sim` and `b
 
 ## 3. Not built
 
-No screen for setting up a multi-table game, no way for a reloaded page to take its seat back (the id and token
-live only in page memory), no action clock (one absent player stalls their table), no auth beyond guest tokens, and
+`/app/` has no screen for a multi-table game and a reload there still loses the seat (`/app/next/` has both). No
+action clock (one absent player stalls their table), no auth beyond guest tokens, and
 no program that models deep-stack play (re-raises and postflop). The engine does not let several short
 all-ins that add up to a full raise reopen the betting. Cards are turned face up during an all-in replay only when
 every player left is all in. Details and sizing are in `POLISH_PLAN.md`.

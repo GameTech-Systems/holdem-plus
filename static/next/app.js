@@ -1,4 +1,5 @@
-// The new table client, served at /app/next/: setup, lobby, table and actions, on the same API as ../index.html.
+// The new table client, served at /app/next/, on the same API as ../index.html: setup, lobby, table and actions,
+// hand history, the scripted demo, games over several tables, and taking a seat back after a reload.
 // Preact and htm, vendored as plain ES modules; no build step.
 //
 // Everything on screen comes from `store`, redrawn after each change. The redraw is synchronous on purpose:
@@ -6,22 +7,49 @@
 
 import { h, render } from "./vendor/preact.js";
 import { createReveal } from "../reveal.js";
-import { App, nameOf, winnersText } from "./views.js";
+import { App, nameOf, winnersText, tableName } from "./views.js";
+import { createSeatMemory } from "./seats.js";
+import { createDemo } from "./demo.js";
 
 const params = new URLSearchParams(window.location.search);
 const API_BASE = params.get("api") || window.location.origin;
+const HISTORY_PAGE = 50;
+
+// Reading window.localStorage can itself throw, when the browser blocks site data.
+function storage(name) {
+  try {
+    return window[name];
+  } catch (e) {
+    return null; // seats.js then remembers nothing
+  }
+}
+
+const memory = createSeatMemory({
+  api: API_BASE, local: storage("localStorage"), session: storage("sessionStorage"),
+});
 
 const store = {
   screen: "setup", // "setup", "lobby" or "game"
+  resuming: false, // a reload is taking this tab's seat back
+  saved: [], // seats this browser can take back (seats.js)
+  demo: null, // the scripted demo while it is up
+  demoHint: "",
+  multi: { players: 12, size: 6 }, // the choices for a game over several tables
   setupHint: "",
   lobbyHint: "",
   playerId: null,
   tableId: null,
   maxSeats: null,
+  tableSize: null,
   seated: 0,
   names: {}, // player id -> the name each guest typed
   lastHand: null, // the finished hand the banner describes
   tableLine: "", // which table of how many, for a game spread over several
+  tables: [], // the table switcher's buttons, when there are several
+  several: false,
+  yourTable: null, // where this player sits; null once knocked out
+  watching: null, // another table the player chose to look at
+  history: { open: false, count: 0, limit: HISTORY_PAGE, page: HISTORY_PAGE, data: null, error: "", seen: null },
   log: [], // newest first
   felt: {
     seats: [], // see seatFrom()
@@ -35,7 +63,7 @@ const store = {
 const felt = store.felt;
 
 // Secret token from POST /guest. The player id is public (every viewer sees it); the token is what proves a
-// request comes from this player. Both are held only in page memory.
+// request comes from this player. Both are kept in the browser's storage, so a reload keeps the seat (seats.js).
 let guestToken = null;
 let socket = null;
 let pollTimer = null;
@@ -53,15 +81,17 @@ function log(message) {
   draw();
 }
 
-async function api(path, opts = {}) {
+async function api(path, opts = {}, token = guestToken) {
   const resp = await fetch(API_BASE + path, {
-    headers: guestToken
-      ? { "Content-Type": "application/json", "X-Guest-Token": guestToken }
+    headers: token
+      ? { "Content-Type": "application/json", "X-Guest-Token": token }
       : { "Content-Type": "application/json" },
     ...opts,
   });
   const body = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(body.detail || `Request failed: ${path}`);
+  if (!resp.ok) {
+    throw Object.assign(new Error(body.detail || `Request failed: ${path}`), { status: resp.status });
+  }
   return body;
 }
 
@@ -69,21 +99,32 @@ const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(bo
 
 // ---------- setup and lobby ----------
 
+let guestName = "";
+
 async function takeGuest(name) {
   const guest = await post("/guest", { display_name: name || undefined });
   store.playerId = guest.player_id;
   guestToken = guest.token;
+  guestName = guest.display_name;
 }
 
-async function newTable(name) {
+const rememberSeat = () =>
+  memory.remember({ tableId: store.tableId, playerId: store.playerId, token: guestToken, name: guestName });
+
+// `several` is { players, size } for a game over several tables; without it, one table of six.
+async function newTable(name, several) {
   store.setupHint = "Setting up your table\u2026";
   draw();
   try {
     await takeGuest(name);
-    const table = await post("/tables", { max_seats: 6, starting_stack: 40 });
+    const table = await post("/tables", several
+      ? { max_seats: several.players, table_size: several.size, starting_stack: 40 }
+      : { max_seats: 6, starting_stack: 40 });
     store.tableId = table.table_id;
     store.maxSeats = table.max_seats;
+    store.tableSize = table.table_size;
     await post(`/tables/${store.tableId}/join`, { player_id: store.playerId });
+    rememberSeat();
     enterLobby();
   } catch (e) {
     store.setupHint = e.message;
@@ -97,7 +138,10 @@ async function joinTable(name, tableId) {
     await takeGuest(name);
     store.tableId = tableId;
     await post(`/tables/${tableId}/join`, { player_id: store.playerId });
-    store.maxSeats = (await api(`/tables/${tableId}/state`)).max_seats;
+    rememberSeat();
+    const state = await api(`/tables/${tableId}/state`);
+    store.maxSeats = state.max_seats;
+    store.tableSize = state.table_size;
     enterLobby();
   } catch (e) {
     store.setupHint = e.message;
@@ -144,14 +188,110 @@ function enterGame() {
   store.screen = "game";
   draw();
   connectSocket();
+  setInterval(checkMyTurn, 2000);
+}
+
+// ---------- taking a seat back ----------
+
+/** The state as the holder of a saved seat sees it, or null if the server no longer has that seat. Throws if
+ *  the server cannot be asked. */
+async function readSeat(seat) {
+  try {
+    const state = await api(
+      `/tables/${encodeURIComponent(seat.tableId)}/state?player_id=${encodeURIComponent(seat.playerId)}`,
+      {}, seat.token);
+    return state.seated_players.includes(seat.playerId) ? state : null;
+  } catch (e) {
+    if (e.status === 403 || e.status === 404) return null;
+    throw e;
+  }
+}
+
+async function takeBack(seat) {
+  demo.stop();
+  store.demo = null;
+  store.resuming = true;
+  store.setupHint = "";
+  draw();
+  let state;
+  try {
+    state = await readSeat(seat);
+  } catch (e) {
+    store.resuming = false;
+    store.setupHint = `Could not take your seat back: ${e.message}. Reload to try again.`;
+    showSavedSeats();
+    return;
+  }
+  store.resuming = false;
+  if (!state) {
+    memory.forget(seat);
+    store.setupHint = `Table ${seat.tableId} is no longer there.`;
+    showSavedSeats();
+    return;
+  }
+  store.tableId = seat.tableId;
+  store.playerId = seat.playerId;
+  guestToken = seat.token;
+  guestName = seat.name;
+  store.maxSeats = state.max_seats;
+  store.tableSize = state.table_size;
+  store.seated = state.seated_players.length;
+  rememberSeat();
+  if (state.status === "waiting") enterLobby();
+  else enterGame();
+}
+
+// The list on the start page, without seats whose game is over or gone.
+async function showSavedSeats() {
+  draw();
+  const seats = await Promise.all(memory.saved().map(async (seat) => {
+    let state;
+    try {
+      state = await readSeat(seat);
+    } catch (e) {
+      return seat; // cannot tell: keep it
+    }
+    if (state && state.status !== "complete") return seat;
+    memory.forget(seat);
+    return null;
+  }));
+  store.saved = seats.filter(Boolean);
+  draw();
+}
+
+function forgetSeat(seat) {
+  memory.forget(seat);
+  store.saved = store.saved.filter((s) => s !== seat);
+  draw();
+}
+
+const reload = () => { window.location.href = window.location.pathname + window.location.search; };
+
+function leave() {
+  memory.leave();
+  reload();
+}
+
+function newGame() {
+  memory.forget({ tableId: store.tableId, playerId: store.playerId }); // that game is over
+  reload();
 }
 
 // ---------- the server ----------
 
+// "&table=T2" while the player is looking at a table other than their own.
+const watchQuery = () => (store.watching ? `&table=${encodeURIComponent(store.watching)}` : "");
+
 function connectSocket() {
+  if (socket) {
+    socket.onmessage = socket.onclose = null; // replaced on purpose: nothing from it counts any more
+    socket.close();
+  }
+  clearInterval(pollTimer);
+  pollTimer = null;
   const wsBase = API_BASE.replace(/^http/, "ws");
   socket = new WebSocket(`${wsBase}/ws/tables/${store.tableId}`
-    + `?player_id=${encodeURIComponent(store.playerId)}&token=${encodeURIComponent(guestToken)}`);
+    + `?player_id=${encodeURIComponent(store.playerId)}&token=${encodeURIComponent(guestToken)}${watchQuery()}`);
   socket.onmessage = (evt) => {
     const msg = JSON.parse(evt.data);
     if (msg.type === "state") receive(msg);
@@ -164,9 +304,41 @@ function connectSocket() {
 }
 
 async function pollState() {
+  const asked = store.watching;
   try {
-    receive(await api(`/tables/${store.tableId}/state?player_id=${store.playerId}`));
+    const state = await api(`/tables/${store.tableId}/state?player_id=${store.playerId}${watchQuery()}`);
+    if (asked === store.watching) receive(state);
   } catch (e) { /* the table may be gone for a moment while the server restarts */ }
+}
+
+function watch(table) {
+  const next = table === store.yourTable ? null : table;
+  if (next === store.watching || reveal.active) return;
+  store.watching = next;
+  // Start the other table from a bare felt: a hand that finished there earlier is not replayed.
+  felt.seats = [];
+  felt.board = [];
+  felt.controls = { kind: "none" };
+  felt.potLine = felt.hint = `Going to ${tableName(table)}\u2026`;
+  reveal.feltCleared();
+  draw();
+  connectSocket();
+}
+
+// While another table is up, the updates say nothing about this player's own. There is no action clock, so a
+// turn missed here would stop that table for everyone: ask, and go back when it comes.
+async function checkMyTurn() {
+  if (!store.watching || !store.yourTable) return;
+  let mine;
+  try {
+    mine = await api(`/tables/${store.tableId}/state?player_id=${store.playerId}`);
+  } catch (e) {
+    return;
+  }
+  if (store.watching && !reveal.active && mine.hand && mine.hand.current_actor === store.playerId) {
+    log("Your turn: back to your table.");
+    watch(store.yourTable);
+  }
 }
 
 function act(actionType, amount) {
@@ -175,7 +347,7 @@ function act(actionType, amount) {
     socket.send(JSON.stringify({ type: "action", ...action }));
   } else {
     post(`/tables/${store.tableId}/actions`, { player_id: store.playerId, ...action })
-      .then(receive)
+      .then(receive) // buttons only show for this player's own table, which is what this answers with
       .catch((e) => log("Error: " + e.message));
   }
 }
@@ -185,9 +357,82 @@ async function rabbitHunt() {
     const result = await post(`/tables/${store.tableId}/rabbit-hunt`, { player_id: store.playerId });
     log(`Rabbit hunt: the river would have been ${result.river.join(", ")} (cost ${result.cost})`);
     pollState();
+    if (store.history.open) loadHistory();
   } catch (e) {
     log("Error: " + e.message);
   }
+}
+
+// ---------- hand history ----------
+// Fetched only while the panel is open; the count rides along on every state.
+
+async function loadHistory() {
+  const history = store.history;
+  try {
+    history.data = await api(`/tables/${store.tableId}/hands?limit=${history.limit}`);
+    history.error = "";
+  } catch (e) {
+    history.error = e.message || "network error";
+  }
+  draw();
+}
+
+function toggleHistory(open) {
+  store.history.open = open;
+  if (open) loadHistory();
+}
+
+function moreHistory() {
+  store.history.limit += HISTORY_PAGE;
+  loadHistory();
+}
+
+// ---------- the scripted demo ----------
+// Read-only against one endpoint: no guest, no table.
+
+const demo = createDemo({
+  view: {
+    startHand(hand) {
+      Object.assign(store.demo, { hand, event: null, shown: [] });
+      draw();
+    },
+    showEvent(event) {
+      store.demo.event = event;
+      store.demo.shown.push(event);
+      draw();
+    },
+    finishHand(hand) {
+      store.demo.past.push(hand);
+      draw();
+    },
+    done() {
+      store.demo.done = true;
+      draw();
+    },
+  },
+});
+
+let demoScript = null;
+
+async function watchDemo() {
+  const mine = store.demo = { hand: null, event: null, shown: [], past: [], done: false };
+  store.demoHint = "";
+  draw();
+  try {
+    if (!demoScript) demoScript = (await api("/demo/script")).hands;
+  } catch (e) {
+    if (store.demo === mine) store.demo = null;
+    store.demoHint = "Could not load the demo: " + e.message;
+    draw();
+    return;
+  }
+  if (store.demo === mine) demo.play(demoScript); // not if it was closed while loading
+}
+
+function exitDemo() {
+  demo.stop();
+  store.demo = null;
+  draw();
 }
 
 // ---------- drawing a state ----------
@@ -196,6 +441,7 @@ async function rabbitHunt() {
 function receive(state) {
   if (state.display_names) Object.assign(store.names, state.display_names);
   window.latestReceivedState = state; // read by tools/browser_pass.js and the client tests
+  store.history.count = state.hands_completed || 0;
   if (reveal.offer(state)) return; // a replay has the felt; it draws the newest state when it ends
 
   showLastHand(state.last_hand);
@@ -238,27 +484,49 @@ function ordinal(n) {
   return `${n}${tail}`;
 }
 
-const tableName = (id) => `table ${String(id || "").slice(1)}`;
-
-function tableLine(state) {
-  const several = state.table_size < state.max_seats && state.seated_players.length > state.table_size;
-  if (!several || !state.viewing_table) return "";
-  const left = state.tables.reduce((n, t) => n + t.players.length, 0);
+// Which table of how many, and the switcher, for a game spread over several.
+function showTables(state) {
   const place = (state.places || {})[store.playerId];
+  store.several = state.table_size < state.max_seats && state.seated_players.length > state.table_size;
+  store.yourTable = place ? null : state.your_table || null;
+
+  // The watched table has broken up, or the player has been moved to it: follow their own seat again.
+  if (store.watching && (state.viewing_table !== store.watching || store.yourTable === store.watching)) {
+    store.watching = null;
+    connectSocket();
+  }
+
+  const tables = state.tables || [];
+  store.tables = tables.length < 2 || state.status === "complete" ? [] : tables.map((t) => ({
+    id: t.table,
+    players: t.players.length,
+    yours: t.table === store.yourTable,
+    current: t.table === state.viewing_table,
+  }));
+  store.tableLine = tableLine(state, place);
+}
+
+function tableLine(state, place) {
+  if (!store.several || !state.viewing_table) return "";
+  const left = state.tables.reduce((n, t) => n + t.players.length, 0);
   if (state.status === "complete") {
     return place ? `You finished ${ordinal(place)} of ${state.seated_players.length}.` : "";
   }
-  const here = place
-    ? `You finished ${ordinal(place)}. Watching ${tableName(state.viewing_table)}`
-    : `You are at ${tableName(state.viewing_table)}`;
+  let here = `You are at ${tableName(state.viewing_table)}`;
+  if (place) here = `You finished ${ordinal(place)}. Watching ${tableName(state.viewing_table)}`;
+  else if (store.watching) here = `Watching ${tableName(state.viewing_table)}; you are at ${tableName(store.yourTable)}`;
   return `${here} · ${state.tables.length} ${state.tables.length === 1 ? "table" : "tables"}, `
     + `${left} of ${state.seated_players.length} players left.`;
 }
 
 function showLive(state) {
   const hand = state.hand;
-  store.tableLine = tableLine(state);
+  showTables(state);
   felt.boardReveal = false;
+
+  // Only here, after any replay, so the history does not give a result away early.
+  if (store.history.open && store.history.seen !== state.hands_completed) loadHistory();
+  store.history.seen = state.hands_completed;
 
   if (!hand) {
     felt.board = [];
@@ -409,7 +677,23 @@ const on = {
   act,
   rabbitHunt,
   skip: () => reveal.skip(),
-  newGame: () => { window.location.href = window.location.pathname; },
+  newGame,
+  leave,
+  takeBack,
+  forgetSeat,
+  watch,
+  setMulti(choice) {
+    Object.assign(store.multi, choice);
+    draw();
+  },
+  watchDemo,
+  skipDemoHand: () => demo.skip(),
+  exitDemo,
+  toggleHistory,
+  retryHistory: loadHistory,
+  moreHistory,
 };
 
-draw();
+const seat = memory.current();
+if (seat) takeBack(seat);
+else showSavedSeats();

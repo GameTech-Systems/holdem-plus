@@ -1,0 +1,330 @@
+// What only the new table client has tested here: taking a seat back, hand history, the scripted demo and games
+// over several tables. Unlike reveal.browser.test.js these run against a real server, with the other players
+// played through the API.
+//
+//   node --test tools/client_tests/next.browser.test.js
+//
+// Starts its own server (python3 -m uvicorn); set BASE_URL to use one that is already running with
+// HOLDEM_PLUS_RATE_LIMITS=off.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const net = require('node:net');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '../..');
+
+let server, base, browser;
+
+function freePort() {
+  return new Promise((resolve) => {
+    const probe = net.createServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+test.before(async () => {
+  base = process.env.BASE_URL;
+  if (!base) {
+    const port = await freePort();
+    base = `http://127.0.0.1:${port}`;
+    server = spawn('python3', ['-m', 'uvicorn', 'api:app', '--host', '127.0.0.1', '--port', String(port)], {
+      cwd: ROOT,
+      env: { ...process.env, HOLDEM_PLUS_RATE_LIMITS: 'off', HOLDEM_PLUS_DB: '' },
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    for (let tries = 0; ; tries++) {
+      if (await fetch(`${base}/health`).then((r) => r.ok, () => false)) break;
+      if (tries > 200 || server.exitCode !== null) throw new Error('the server did not start');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  browser = await chromium.launch();
+});
+
+test.after(async () => {
+  if (browser) await browser.close();
+  if (server) server.kill();
+});
+
+// ---------- the other players, through the API ----------
+
+async function call(route, body, token) {
+  const resp = await fetch(base + route, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Guest-Token': token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const out = await resp.json();
+  assert.ok(resp.ok, `${route}: ${resp.status} ${JSON.stringify(out)}`);
+  return out;
+}
+
+async function apiPlayer(name, tableId) {
+  const guest = await call('/guest', { display_name: name });
+  await call(`/tables/${tableId}/join`, { player_id: guest.player_id }, guest.token);
+  return guest;
+}
+
+const stateOf = (tableId, who) =>
+  call(`/tables/${tableId}/state` + (who ? `?player_id=${who.player_id}` : ''), null, who && who.token);
+
+/** The player to act folds, or checks where folding is not offered. */
+async function moveFor(tableId, who) {
+  const { hand } = await stateOf(tableId, who);
+  const action = ['FOLD', 'CHECK', 'CALL'].find((a) => hand.legal_actions.includes(a));
+  await call(`/tables/${tableId}/actions`, { player_id: who.player_id, action_type: action }, who.token);
+}
+
+// ---------- a browser ----------
+
+async function openPage(t, context) {
+  if (!context) {
+    context = await browser.newContext();
+    t.after(() => context.close());
+  }
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    // A seat that is gone answers 404 or 403, which Chromium reports whatever the page does about it.
+    if (m.type() === 'error' && !/status of (403|404)/.test(m.text())) errors.push(`console: ${m.text()}`);
+  });
+  await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
+  await page.goto(`${base}/app/next/`);
+  return { context, page, noErrors: () => assert.deepEqual(errors, []) };
+}
+
+const text = (page, selector) => page.locator(selector).textContent();
+const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 10_000 });
+
+async function newTable(page, name) {
+  await page.fill('#display-name', name);
+  await page.click('#btn-new-table');
+  await page.waitForSelector('#lobby-panel', { state: 'visible' });
+  return text(page, '#lobby-table-id');
+}
+
+/** A started two-player table: the browser is Ann, the API plays Bo. */
+async function headsUp(t) {
+  const tab = await openPage(t);
+  const tableId = await newTable(tab.page, 'Ann');
+  const bo = await apiPlayer('Bo', tableId);
+  await tab.page.click('#btn-start-table');
+  await tab.page.waitForSelector('#seats .seat.you');
+  return { ...tab, tableId, bo };
+}
+
+const seatNames = (page) => page.locator('#seats .seat .name').allTextContents();
+
+// ---------- taking a seat back ----------
+
+test('a reload keeps the seat, and it can still act', async (t) => {
+  const { page, tableId, bo, noErrors } = await headsUp(t);
+  const before = await seatNames(page);
+  await page.reload();
+  await page.waitForSelector('#seats .seat.you');
+  assert.deepEqual(await seatNames(page), before);
+  assert.equal(await page.locator('#setup-panel').isVisible(), false);
+
+  // Ann acts from the reloaded page: play Bo until it is her turn.
+  if ((await stateOf(tableId, bo)).hand.current_actor === bo.player_id) await moveFor(tableId, bo);
+  await page.waitForSelector('#actions button.danger');
+  const hands = (await stateOf(tableId)).hands_completed;
+  await page.click('#actions button.danger'); // fold
+  await until(page, (n) => latestReceivedState.hands_completed > n, hands);
+  noErrors();
+});
+
+test('a new tab offers the seat and takes it back on a click; a second player can still sit down', async (t) => {
+  const first = await openPage(t);
+  const tableId = await newTable(first.page, 'Ann');
+
+  // Another tab of the same browser is not put into Ann's seat: it can join as somebody else.
+  const second = await openPage(t, first.context);
+  await second.page.waitForSelector('#saved-seats', { state: 'visible' });
+  assert.match(await text(second.page, '#saved-seats'), new RegExp(`Table ${tableId} as Ann`));
+  assert.equal(await second.page.locator('#lobby-panel').isVisible(), false);
+  await second.page.fill('#display-name', 'Bo');
+  await second.page.fill('#join-table-id', tableId);
+  await second.page.click('#btn-join-table');
+  await second.page.waitForSelector('#lobby-panel', { state: 'visible' });
+  await until(second.page, () => document.getElementById('lobby-seated').textContent === '2');
+  await second.page.click('#btn-start-table');
+  await second.page.waitForSelector('#seats .seat.you');
+
+  // Ann's tab is closed; a third one takes her seat back.
+  await first.page.close();
+  const third = await openPage(t, first.context);
+  const annRow = third.page.locator('.saved-seat', { hasText: 'as Ann' });
+  await annRow.getByRole('button', { name: 'Take your seat back' }).click();
+  await third.page.waitForSelector('#seats .seat.you');
+  assert.equal(await text(third.page, '#seats .seat.you .name'), 'Ann (you)');
+
+  // Stepping away keeps the seat in the list, and a reload then stays on the start page.
+  await third.page.click('#btn-leave-table');
+  await third.page.waitForSelector('#saved-seats', { state: 'visible' });
+  assert.equal(await third.page.locator('.saved-seat').count(), 2);
+  second.noErrors();
+  third.noErrors();
+});
+
+test('a seat at a table that is gone is dropped, and a forgotten one stays forgotten', async (t) => {
+  const tab = await openPage(t);
+  const tableId = await newTable(tab.page, 'Ann');
+  await tab.page.evaluate(() => {
+    const seats = JSON.parse(localStorage.getItem('holdemplus.seats'));
+    seats.push({ ...seats[0], tableId: 'nowhere0', name: 'Ghost' });
+    localStorage.setItem('holdemplus.seats', JSON.stringify(seats));
+  });
+  await tab.page.click('#btn-leave-lobby');
+  await tab.page.waitForSelector('.saved-seat');
+  assert.equal(await tab.page.locator('.saved-seat').count(), 1);
+  assert.match(await text(tab.page, '.saved-seat'), new RegExp(tableId));
+
+  await tab.page.click('.saved-seat button:text("Forget")');
+  await tab.page.waitForSelector('#saved-seats', { state: 'hidden' });
+  await tab.page.reload();
+  await tab.page.waitForSelector('#setup-panel', { state: 'visible' });
+  assert.equal(await tab.page.evaluate(() => localStorage.getItem('holdemplus.seats')), '[]');
+  tab.noErrors();
+});
+
+test('a reload of a tab whose table is gone says so and offers a new one', async (t) => {
+  const tab = await openPage(t);
+  await newTable(tab.page, 'Ann');
+  await tab.page.evaluate(() => {
+    const seat = JSON.parse(sessionStorage.getItem('holdemplus.seat'));
+    sessionStorage.setItem('holdemplus.seat', JSON.stringify({ ...seat, tableId: 'nowhere0' }));
+  });
+  await tab.page.reload();
+  await tab.page.waitForSelector('#setup-panel', { state: 'visible' });
+  assert.match(await text(tab.page, '#setup-hint'), /nowhere0 is no longer there/);
+  tab.noErrors();
+});
+
+// ---------- hand history ----------
+
+test('hand history lists finished hands and keeps up while open', async (t) => {
+  const { page, tableId, bo, noErrors } = await headsUp(t);
+  const me = await page.evaluate(() => JSON.parse(sessionStorage.getItem('holdemplus.seat')));
+  const ann = { player_id: me.playerId, token: me.token };
+  const playHand = async () => {
+    const { hands_completed: done, hand } = await stateOf(tableId);
+    await moveFor(tableId, hand.current_actor === ann.player_id ? ann : bo);
+    await until(page, (n) => latestReceivedState.hands_completed > n, done);
+  };
+
+  await playHand();
+  assert.equal(await text(page, '#hand-history-count'), '(1)');
+  await page.click('#hand-history-panel > summary');
+  await page.waitForSelector('#hand-history-list .history-entry');
+  assert.equal(await page.locator('#hand-history-list .history-entry').count(), 1);
+
+  await playHand();
+  await until(page, () => document.querySelectorAll('#hand-history-list .history-entry').length === 2);
+  const first = page.locator('#hand-history-list .history-entry').first();
+  assert.match(await first.locator('summary').textContent(), /Hand #2.*(Ann|Bo) \+\d/);
+  await first.locator('summary').click();
+  assert.match(await first.locator('.history-detail').textContent(), /Folded/);
+  noErrors();
+});
+
+// ---------- the demo ----------
+
+test('the demo plays, skips, keeps the hands played and can be left', async (t) => {
+  const tab = await openPage(t);
+  const { page } = tab;
+  await page.click('#btn-watch-demo');
+  await page.waitForSelector('#demo-panel');
+  await page.waitForSelector('#demo-seats .demo-seat');
+  assert.equal(await page.locator('#setup-panel').isVisible(), false);
+  const script = (await call('/demo/script')).hands;
+  assert.equal(await text(page, '#demo-hand-title'), script[0].title);
+
+  await page.click('#btn-skip-demo-hand');
+  await until(page, () => document.querySelector('#demo-history-count').textContent === '(1)');
+  assert.equal(await page.locator('#demo-log .demo-line').count(), script[0].events.length);
+  const below = await page.$eval('#demo-log', (el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  assert.ok(below < 2, `the log did not follow the newest line: ${below} px below`);
+
+  for (let i = 1; i < script.length; i++) {
+    await until(page, (title) => document.querySelector('#demo-hand-title').textContent === title, script[i].title);
+    await page.click('#btn-skip-demo-hand');
+  }
+  await page.waitForSelector('.demo-done');
+  await page.click('#demo-history-panel > summary');
+  assert.equal(await page.locator('#demo-history-list .history-entry').count(), script.length);
+
+  await page.click('#btn-exit-demo');
+  await page.waitForSelector('#setup-panel', { state: 'visible' });
+  assert.equal(await page.locator('#demo-panel').count(), 0);
+  await page.click('#btn-watch-demo'); // again, from the first hand
+  await page.waitForSelector('#demo-seats .demo-seat');
+  assert.equal(await text(page, '#demo-hand-title'), script[0].title);
+  tab.noErrors();
+});
+
+// ---------- several tables ----------
+
+test('a game over several tables: create it, look at another table, be brought back for your turn', async (t) => {
+  const tab = await openPage(t);
+  const { page } = tab;
+  await page.fill('#display-name', 'Ann');
+  await page.click('#several-tables > summary');
+  await page.selectOption('#multi-players', '6');
+  await page.selectOption('#multi-size', '3');
+  assert.match(await text(page, '#multi-hint'), /2 tables/);
+  await page.click('#btn-new-multi');
+  await page.waitForSelector('#lobby-panel', { state: 'visible' });
+  assert.equal(await text(page, '#lobby-max'), '6');
+  assert.match(await text(page, '#lobby-tables'), /Tables of 3/);
+  const tableId = await text(page, '#lobby-table-id');
+
+  const others = [];
+  for (const name of ['Bo', 'Cy', 'Di', 'Ed', 'Flo']) others.push(await apiPlayer(name, tableId));
+  await until(page, () => document.getElementById('lobby-seated').textContent === '6');
+  await page.click('#btn-start-table');
+  await page.waitForSelector('#table-switcher button');
+  assert.equal(await page.locator('#table-switcher button').count(), 2);
+
+  const me = await page.evaluate(() => JSON.parse(sessionStorage.getItem('holdemplus.seat')));
+  const start = await stateOf(tableId);
+  const mine = start.tables.find((x) => x.players.includes(me.playerId));
+  const other = start.tables.find((x) => x !== mine);
+  const tablemates = others.filter((o) => mine.players.includes(o.player_id));
+  const actor = async () => (await stateOf(tableId, tablemates[0])).hand.current_actor;
+  const playTablemate = async () => {
+    const current = await actor();
+    await moveFor(tableId, tablemates.find((o) => o.player_id === current));
+  };
+  // Look away while it is somebody else's turn.
+  if ((await actor()) === me.playerId) {
+    await moveFor(tableId, { player_id: me.playerId, token: me.token });
+  }
+  await until(page, (id) => latestReceivedState.hand.current_actor !== id, me.playerId);
+
+  await page.click(`#table-switcher button[data-table="${other.table}"]`);
+  await until(page, (id) => latestReceivedState.viewing_table === id, other.table);
+  assert.match(await text(page, '#table-line'), new RegExp(`Watching table ${other.table.slice(1)}; you are at`));
+  assert.equal(await page.locator('#seats .seat.you').count(), 0);
+  assert.equal((await seatNames(page)).length, 3);
+
+  // It stays there until Ann's turn comes, then goes back to her table by itself.
+  for (let i = 0; i < 12 && (await actor()) !== me.playerId; i++) await playTablemate();
+  assert.equal(await actor(), me.playerId);
+  await until(page, (id) => latestReceivedState.viewing_table === id, mine.table);
+  await page.waitForSelector('#seats .seat.you');
+  await page.waitForSelector('#actions button.danger');
+  assert.match(await text(page, '#log'), /Your turn: back to your table/);
+
+  // A reload keeps the seat in a game over several tables too.
+  await page.reload();
+  await page.waitForSelector('#seats .seat.you');
+  assert.equal(await page.locator('#table-switcher button').count(), 2);
+  tab.noErrors();
+});

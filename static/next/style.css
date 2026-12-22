@@ -62,7 +62,7 @@ label {
   color: var(--muted);
   margin-bottom: 0.3rem;
 }
-input[type=text], input[type=number] {
+input[type=text], input[type=number], select {
   width: 100%;
   background: #10131A;
   border: 1px solid var(--panel-border);
@@ -202,8 +202,7 @@ button.danger { background: var(--danger); color: var(--text); }
 .hint { font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem; }
 a { color: var(--accent); }
 /* Site navigation: the demo and the Strategy Guide link to each other. The guide opens in a new tab on
-   purpose -- navigating away mid-hand would drop the WebSocket and lose your seat (player id is held only
-   in page memory). */
+   purpose, so reading it does not take you away from the table. */
 .topnav { margin: 0.9rem 0 0; font-size: 0.9rem; color: var(--muted); }
 .topnav a { font-weight: 600; }
 
@@ -244,3 +243,73 @@ a { color: var(--accent); }
 .join-row { margin-top: 0.9rem; }
 #last-hand-banner button { margin-left: 0.6rem; }
 #last-hand-banner .hint { margin-top: 0.35rem; }
+
+summary { cursor: pointer; }
+#several-tables > summary { font-size: 0.85rem; color: var(--muted); }
+.saved-seat { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-top: 0.5rem; }
+.saved-seat span { margin-right: auto; }
+.switcher { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.6rem; }
+
+/* Hand history: every finished hand, each row opening to the detail. */
+details.history-panel > summary { font-size: 0.95rem; font-weight: 600; color: var(--muted); }
+details.history-panel > summary:hover { color: var(--text); }
+#hand-history-count { font-weight: 400; }
+#hand-history-list { margin-top: 0.9rem; max-height: 360px; overflow-y: auto; }
+.history-empty { color: var(--muted); font-size: 0.85rem; margin: 0.5rem 0 0; }
+.history-empty button { margin-left: 0.6rem; }
+.history-entry { border-top: 1px solid var(--panel-border); padding: 0.55rem 0; }
+.history-entry:first-child { border-top: none; padding-top: 0; }
+.history-entry > summary {
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+.history-entry > summary::-webkit-details-marker { display: none; }
+.history-hand-num { color: var(--muted); min-width: 4.5rem; }
+.history-board { color: var(--muted); }
+.history-winners { color: var(--win); font-weight: 600; }
+.history-detail { margin: 0.6rem 0 0.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.history-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; font-size: 0.82rem; }
+.history-label { color: var(--muted); min-width: 4.5rem; }
+.history-shown { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.history-cards { display: flex; gap: 0.2rem; }
+.history-cards .card { width: 1.6rem; height: 2.2rem; font-size: 0.72rem; }
+.history-hand-desc { color: var(--muted); font-size: 0.78rem; }
+.history-winner-row .history-label,
+.history-winner-row .history-hand-desc { color: var(--win); font-weight: 600; }
+
+/* The scripted demo. */
+#demo-teaser, #demo-panel { border-color: var(--accent); }
+#demo-teaser h2 { color: var(--text); }
+#demo-teaser p { color: var(--muted); margin: 0 0 0.9rem; max-width: 60ch; }
+#demo-teaser p.hint { margin: 0.5rem 0 0; }
+.demo-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.demo-head h2 { margin: 0; }
+.demo-head-buttons { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.demo-summary { color: var(--muted); margin: 0.2rem 0 1rem; }
+.demo-seats { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 0.8rem 0 1rem; }
+.demo-seat {
+  background: #10131A;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  min-width: 128px;
+  font-size: 0.8rem;
+}
+.demo-seat.acting { box-shadow: 0 0 0 2px var(--accent); }
+.demo-seat.folded { opacity: 0.4; }
+.demo-seat .name { font-weight: 600; margin-bottom: 0.15rem; }
+.demo-seat .stack { color: var(--muted); }
+.demo-seat .cards { display: flex; gap: 0.2rem; margin-top: 0.35rem; }
+.demo-seat .cards .card { width: 1.7rem; height: 2.35rem; font-size: 0.72rem; }
+.demo-log { display: flex; flex-direction: column; gap: 0.4rem; max-height: 260px; overflow-y: auto; }
+.demo-log.short { max-height: 220px; }
+.demo-line { font-size: 0.87rem; padding: 0.4rem 0.6rem; border-left: 2px solid var(--panel-border); }
+.demo-line.highlight { border-left-color: var(--accent); background: rgba(201, 162, 39, 0.08); font-weight: 600; }
+.demo-done { color: var(--muted); margin-top: 0.8rem; }
+#demo-history-panel { margin-top: 1rem; border-top: 1px solid var(--panel-border); padding-top: 0.9rem; }
+/* A rabbit hunt's river: never to be read as a fifth board card. */
+.card.peek { opacity: 0.75; outline: 2px dashed var(--accent); }
