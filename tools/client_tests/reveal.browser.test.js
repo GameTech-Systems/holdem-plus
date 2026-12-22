@@ -1,4 +1,5 @@
-// Plays the recorded fixtures through the table client at /app/ and checks what appears, in what order and when.
+// Plays the recorded fixtures through a table client and checks what appears, in what order and when. The client
+// is /app/ unless CLIENT_PATH says otherwise (run_checks.sh runs these against /app/next/ too).
 //
 //   HOLDEM_PLUS_RATE_LIMITS=off node --test tools/client_tests/reveal.browser.test.js
 //
@@ -14,6 +15,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
+const CLIENT_PATH = process.env.CLIENT_PATH || '/app/';
 const fixture = (name) => require(`./fixtures/${name}.json`);
 
 const STEP = 1400; // between two cards of a replay
@@ -112,7 +114,7 @@ async function open(t, name) {
   });
 
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
-  await page.goto(`${base}/app/`);
+  await page.goto(`${base}${CLIENT_PATH}`);
   await page.fill('#display-name', 'Ann');
   await page.click('#btn-new-table');
   await page.waitForSelector('#seats .seat');
