@@ -67,6 +67,7 @@ Sessions usually cannot push (no credentials, or a read-only GitHub connector). 
   necessary, never sufficient. Say plainly which of the two a piece of work has reached.
 - **Raw equity is not profit.** Every simulator number is all-in equity against random hands that never fold. The
   Strategy Guide's tiers and opening ranges are judgment informed by it, labelled provisional.
+- Sign off every commit (`git commit -s`, see `CONTRIBUTING.md`): the pull request's DCO check fails without it.
 - Keep everything above `api.py` dependency-free. Keep the equity simulator simple and auditable; build any
   strategic simulation separately beside it.
 - When a doc and the code disagree, believe the code, then fix the doc.
