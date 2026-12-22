@@ -4,6 +4,7 @@
 
 import { h, createRef } from "./vendor/preact.js";
 import htm from "./vendor/htm.js";
+import { Demo, DemoTeaser, History } from "./panels.js";
 
 const html = htm.bind(h);
 
@@ -15,17 +16,20 @@ export function winnersText(hand, names) {
   return Object.entries(hand.payouts || {}).map(([pid, amt]) => `${nameOf(names, pid)} +${amt}`).join(", ");
 }
 
+export const tableName = (id) => `table ${String(id || "").slice(1)}`;
+
 const SUITS = { c: ["♣", false], d: ["♦", true], h: ["♥", true], s: ["♠", false] };
 
-// card is a server card string like "Ah", or null for a face-down card. reveal animates it onto the felt.
-function Card({ card, reveal }) {
+// card is a server card string like "Ah", or null for a face-down card. reveal animates it onto the felt; peek
+// marks a card seen by a rabbit hunt, which must not read as part of the board.
+export function Card({ card, reveal, peek }) {
   if (card === null) return html`<div class="card back"></div>`;
   const [symbol, red] = SUITS[card.slice(-1)] || ["?", false];
-  const cls = "card" + (red ? " red" : "") + (reveal ? " reveal-in" : "");
+  const cls = "card" + (red ? " red" : "") + (reveal ? " reveal-in" : "") + (peek ? " peek" : "");
   return html`<div class=${cls}>${card.slice(0, -1) + symbol}</div>`;
 }
 
-const cardList = (cards, reveal) =>
+export const cardList = (cards, reveal) =>
   cards.map((card, i) => html`<${Card} key=${`${i}${card}`} card=${card} reveal=${reveal} />`);
 
 // Seat i of n around the oval. Clamped so the 3 and 9 o'clock seats stay on the felt. (Below 640px the
@@ -123,7 +127,54 @@ function Controls({ controls, on }) {
   return null;
 }
 
-function Setup({ hidden, hint, on }) {
+// Seats this browser took and can take back: after closing the tab, or from a second one.
+function SavedSeats({ hidden, seats, on }) {
+  return html`
+    <section class="panel" id="saved-seats" hidden=${hidden || !seats.length}>
+      <h2>Your seats</h2>
+      ${seats.map((seat) => html`
+        <div class="saved-seat" key=${`${seat.tableId} ${seat.playerId}`}>
+          <span>Table <b>${seat.tableId}</b> as <b>${seat.name}</b></span>
+          <button onClick=${() => on.takeBack(seat)}>Take your seat back</button>
+          <button class="secondary" onClick=${() => on.forgetSeat(seat)}>Forget</button>
+        </div>`)}
+    </section>`;
+}
+
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+// The limits are demo_limits.py's: 30 players, 3 to 10 seats at a table of several.
+function SeveralTables({ multi, on, name }) {
+  const tables = Math.ceil(multi.players / multi.size);
+  return html`
+    <details class="join-row" id="several-tables">
+      <summary>A game over several tables</summary>
+      <div class="row join-row">
+        <div>
+          <label for="multi-players">Players</label>
+          <select id="multi-players" value=${multi.players}
+                  onChange=${(e) => on.setMulti({ players: Number(e.currentTarget.value) })}>
+            ${range(4, 30).map((n) => html`<option key=${n} value=${n}>${n}</option>`)}
+          </select>
+        </div>
+        <div>
+          <label for="multi-size">Seats at each table</label>
+          <select id="multi-size" value=${multi.size}
+                  onChange=${(e) => on.setMulti({ size: Number(e.currentTarget.value) })}>
+            ${range(3, 10).map((n) => html`<option key=${n} value=${n}>${n}</option>`)}
+          </select>
+        </div>
+        <div>
+          <button id="btn-new-multi" onClick=${() => on.newTable(name.current.value, multi)}>New game</button>
+        </div>
+      </div>
+      <p class="hint" id="multi-hint">${tables > 1
+        ? `${multi.players} players at tables of ${multi.size}: ${tables} tables once everyone has joined.`
+        : `${multi.players} players fit at one table of ${multi.size}.`}</p>
+    </details>`;
+}
+
+function Setup({ hidden, hint, multi, on }) {
   const name = createRef();
   const joinId = createRef();
   return html`
@@ -148,6 +199,7 @@ function Setup({ hidden, hint, on }) {
                   onClick=${() => on.joinTable(name.current.value, joinId.current.value.trim())}>Join</button>
         </div>
       </div>
+      <${SeveralTables} multi=${multi} on=${on} name=${name} />
       <p class="hint" id="setup-hint">${hint}</p>
     </section>`;
 }
@@ -158,19 +210,40 @@ function Lobby({ hidden, store, on }) {
       <h2>Table <span id="lobby-table-id">${store.tableId}</span></h2>
       <p>Share this table's id with another browser tab or player so they can join before you start.</p>
       <p>Seated: <span id="lobby-seated">${store.seated}</span> / <span id="lobby-max">${store.maxSeats}</span></p>
+      <p class="hint" id="lobby-tables" hidden=${!(store.tableSize < store.maxSeats)}>Tables of ${store.tableSize}: a
+        second table needs more than ${store.tableSize} players to have joined before the start.</p>
       <button id="btn-start-table" onClick=${on.startTable}>Start table</button>
       <p class="hint" id="lobby-hint">${store.lobbyHint}</p>
+      <button class="secondary" id="btn-leave-lobby" onClick=${on.leave}>Back to the start page</button>
     </section>`;
+}
+
+// One button per table of a game spread over several. While a replay has the felt, switching waits.
+function Switcher({ tables, busy, on }) {
+  return html`
+    <div class="switcher" id="table-switcher" hidden=${!tables.length}>
+      ${tables.map((t) => html`
+        <button key=${t.id} data-table=${t.id} class=${t.current ? "current" : "secondary"} disabled=${busy}
+                aria-pressed=${t.current ? "true" : "false"} onClick=${() => on.watch(t.id)}>${
+          `Table ${t.id.slice(1)}${t.yours ? " (yours)" : ""} · ${t.players} players`}</button>`)}
+    </div>`;
 }
 
 export function App({ store, on }) {
   const stats = "../analytics.html" + (store.tableId ? `?table=${encodeURIComponent(store.tableId)}` : "");
+  const atStart = store.screen === "setup" && !store.resuming;
+  const choosing = atStart && !store.demo;
   return html`
-    <${Setup} hidden=${store.screen !== "setup"} hint=${store.setupHint} on=${on} />
+    <${DemoTeaser} hidden=${!choosing} hint=${store.demoHint} on=${on} />
+    <${Demo} demo=${atStart ? store.demo : null} on=${on} />
+    <${SavedSeats} hidden=${!choosing} seats=${store.saved} on=${on} />
+    <${Setup} hidden=${!choosing} hint=${store.setupHint} multi=${store.multi} on=${on} />
+    <p class="hint" id="resuming" hidden=${!store.resuming}>Taking your seat back…</p>
     <${Lobby} hidden=${store.screen !== "lobby"} store=${store} on=${on} />
     <section id="game-section" hidden=${store.screen !== "game"}>
       <${Banner} hand=${store.lastHand} names=${store.names} on=${on} />
       <p class="hint" id="table-line" hidden=${!store.tableLine}>${store.tableLine}</p>
+      <${Switcher} tables=${store.tables} busy=${store.felt.controls.kind === "skip"} on=${on} />
       <${Felt} felt=${store.felt} names=${store.names} />
       <div class="panel">
         <h2>Your move</h2>
@@ -181,5 +254,8 @@ export function App({ store, on }) {
         <h2>Table activity <a id="stats-link" class="stats-link" target="_blank" rel="noopener" href=${stats}>Table stats ↗</a></h2>
         <div id="log">${store.log.map((line, i) => html`<div key=${store.log.length - i}>${line}</div>`)}</div>
       </div>
+      <${History} store=${store} on=${on} />
+      <p class="spaced"><button class="secondary" id="btn-leave-table" onClick=${on.leave}
+          title="This browser keeps your seat: you can take it back from the start page.">Back to the start page</button></p>
     </section>`;
 }
