@@ -7,37 +7,35 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the reveal pinned in tests and extracted (ledger S24, pull request #11)
+## 0. Latest session (2026-12-22): the new table client, first screens (ledger S25)
 
-First session of the planned Preact rewrite of the table client (same API, no fork, no build step). **The new client
-is not started.**
+Second session of the Preact rewrite. **`/app/next/` has setup, lobby, table and actions**, on the same API, with no
+build step: `static/next/` (`app.js` session, network and the view `reveal.js` draws through; `views.js` markup;
+`vendor/` Preact 11.3.0 and htm 3.1.1, unchanged, with their licences). `/app/` is untouched.
 
-**Tests.** `tools/client_tests/` holds states recorded from the API with a seeded deck (`record_fixtures.py`: a
-showdown the third card decides, an all-in, side pots, a fold, two hands finished in one push) and plays them
-through `/app/` in Chromium on a faked clock. `bash sim/run_checks.sh client` runs those and the unit tests; CI has a
-`client` job. `test_reveal_fixtures.py` fails if `/state` drifts from the recordings: rerun the recorder, then look
-at the diff.
+**Not there yet:** the scripted demo, hand history, a create control and switcher for multi-table games, and taking a
+seat back after a reload. Joining a multi-table game made through the API does work, and follows the player.
 
-**Extraction.** `static/reveal.js` now holds the reveal's ordering, pacing and Skip, with no DOM; `static/index.html`
-draws what it says and its script is an ES module (so opening the file from disk no longer works). One change in
-behaviour: an error while drawing a replay is logged and the table carries on, instead of staying frozen.
+**Differences from the old client, on purpose.** "Could not start" shows in the lobby (the old page writes it to a log
+that is hidden there). One WebSocket per page: the old one opens two for whoever presses Start. A typed amount stays
+until the betting changes, and the box says "raise to" when it means that.
 
-**Outside review of phase 4** (`docs/AUDIT_2026-12_S5.md`): one model. It led to one real fix, guest tokens no
-longer appear in the server's WebSocket log lines, and two comment corrections.
+**Verified.** 367 tests, 17 unit tests, and the 7 browser tests against both clients (`CLIENT_PATH`). Against a live
+local server, the table parts of `tools/browser_pass.js` gave the same results on both (a scratch copy with the guide,
+demo and history steps cut; the committed script still targets `/app/` only). **No person has clicked through
+`/app/next/`**, and the owner's click-through of `/app/` (ledger S2) is still open.
 
-**Verified.** 367 tests, 17 unit and 7 browser tests pass; `tools/browser_pass.js` gave the same results before and
-after. **No person has clicked through it**, on the deployed site or a real phone.
-
-Earlier sessions are in git history (`git show 712d98b:HANDOFF.md`) and the audit records in `docs/`.
+Earlier sessions are in git history (`git show ffdf3a6:HANDOFF.md`) and the audit records in `docs/`.
 
 ---
 
 ## 1. Do these next, in order
 
-1. The new client, one session each: (a) `/app/next/` with setup, lobby, table and actions, importing
-   `reveal.js`; (b) hand history, scripted demo, multi-table create control and table switcher, taking a seat back
-   after a reload; (c) parity: the client tests and `tools/browser_pass.js` against both, then the owner's
-   click-through; (d) make it `/app/`, keep the old one at `/app/legacy/` for one release, then delete it.
+1. The new client, one session each: (b) hand history, scripted demo, multi-table create control and table switcher,
+   taking a seat back after a reload; (c) parity: `tools/browser_pass.js` against both (it needs a path argument, and
+   its `href="strategy.html"` selector does not match the new page's `../strategy.html`), then the owner's
+   click-through; (d) make it `/app/` (the `../` links and the `../reveal.js` import change with it), keep the old one
+   at `/app/legacy/` for one release, then delete it.
 2. Owner's click-through of the deployed site on a real phone and laptop (ledger S2), using
    `docs/BROWSER_PASS_2026-12.md` as the checklist. Then audit round A5, a human expert review (ledger S23).
 3. Hosting: the free plan still has cold starts and loses tables on every restart. Keeping them now needs only a
@@ -64,7 +62,7 @@ unless added to `RUNOUT_STREETS`.
 false. After drawing a live hand it must call `liveHandShown()`, and `feltCleared()` when there is none, or a later
 replay will repeat or skip cards. `revealedHandNumber` stops a hand replaying on every state; every pause goes through
 `pause()` or Skip cannot cut it short. Several hands can finish in one request (a blind puts a player all in), so the
-missed ones are played from the hand history. The page's `view` object is all the drawing. Rebuild fixtures with
+missed ones are played from the hand history. Each client's `view` object is all its drawing. Rebuild fixtures with
 `record_fixtures.py`, never from memory of the shape. The browser tests check structure and timing, not layout.
 
 **Strategy Guide data.** The guide loads `static/strategy-data.json`: equity tables for 2 to 10 players, written by
