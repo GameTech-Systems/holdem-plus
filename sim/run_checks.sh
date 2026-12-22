@@ -9,8 +9,8 @@
 #   sizes regenerate the 2-to-10-player tables (about 5 CPU-minutes, parallel) and require
 #        static/strategy-data.json to match them exactly                                    ~2 minutes on 4 cores
 #   client the table clients' tests: node --test on static/reveal.js, the recorded states played through /app/ and
-#        /app/next/ in Chromium, and the screens around the table (history, demo; in the
-#        new client also saved seats and several tables) against a server. Needs Node 22 and the playwright
+#        /app/legacy/ in Chromium, and the screens around the table (history, demo; in the
+#        current client also saved seats and several tables) against a server. Needs Node 22 and the playwright
 #        package with its Chromium  ~1 minute
 #   all  py and sim (default; sizes and client are not included, CI runs them)
 #
@@ -74,15 +74,15 @@ run_sizes() {
 
 run_client() {
   step "reveal, saved-seat and demo unit tests"
-  node --test tools/client_tests/reveal.test.mjs tools/client_tests/next.test.mjs
+  node --test tools/client_tests/reveal.test.mjs tools/client_tests/client.test.mjs
   python3 -m pip install -q -r requirements.txt
-  for client in /app/ /app/next/; do
+  for client in /app/ /app/legacy/; do
     step "table client at $client in a browser, played from recorded states"
     CLIENT_PATH="$client" HOLDEM_PLUS_RATE_LIMITS=off node --test tools/client_tests/reveal.browser.test.js
   done
-  for client in /app/ /app/next/; do
+  for client in /app/ /app/legacy/; do
     step "the screens of $client around the table, against a running server"
-    CLIENT_PATH="$client" node --test tools/client_tests/next.browser.test.js
+    CLIENT_PATH="$client" node --test tools/client_tests/screens.browser.test.js
   done
 }
 

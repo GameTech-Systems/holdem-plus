@@ -1,5 +1,5 @@
 // Plays the recorded fixtures through a table client and checks what appears, in what order and when. The client
-// is /app/ unless CLIENT_PATH says otherwise (run_checks.sh runs these against /app/next/ too).
+// is /app/ unless CLIENT_PATH says otherwise (run_checks.sh runs these against /app/legacy/ too).
 //
 //   HOLDEM_PLUS_RATE_LIMITS=off node --test tools/client_tests/reveal.browser.test.js
 //

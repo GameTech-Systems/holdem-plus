@@ -33,6 +33,7 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [x] S25 New table client, session 1: setup, lobby, table and actions at /app/next/ (Sonnet · high)
 - [x] S26 New table client, session 2: history, demo, multiple tables and taking a seat back (Sonnet · high)
 - [x] S27 New table client, session 3: parity with the old client, then your click-through (Sonnet · medium)
+- [x] S28 Make the new client /app/, keep the old one at /app/legacy/ for one release (Sonnet · medium)
 
 ## Phase 5 · Audit rounds
 - [x] S19 Audit round A1: Claude Code pass over the checklist (Sonnet · high)

@@ -1,12 +1,12 @@
-// The new table client, served at /app/next/, on the same API as ../index.html: setup, lobby, table and actions,
+// The table client, served at /app/: setup, lobby, table and actions,
 // hand history, the scripted demo, games over several tables, and taking a seat back after a reload.
 // Preact and htm, vendored as plain ES modules; no build step.
 //
 // Everything on screen comes from `store`, redrawn after each change. The redraw is synchronous on purpose:
-// ../reveal.js asks what is on the felt right after telling the view to draw it.
+// ./reveal.js asks what is on the felt right after telling the view to draw it.
 
 import { h, render } from "./vendor/preact.js";
-import { createReveal } from "../reveal.js";
+import { createReveal } from "./reveal.js";
 import { App, nameOf, winnersText, tableName } from "./views.js";
 import { createSeatMemory } from "./seats.js";
 import { createDemo } from "./demo.js";
@@ -90,7 +90,9 @@ async function api(path, opts = {}, token = guestToken) {
   });
   const body = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    throw Object.assign(new Error(body.detail || `Request failed: ${path}`), { status: resp.status });
+    // A body the server cannot read (422) comes back as a list of problems rather than a sentence.
+    const detail = Array.isArray(body.detail) ? body.detail.map((d) => d.msg).join("; ") : body.detail;
+    throw Object.assign(new Error(detail || `Request failed: ${path}`), { status: resp.status });
   }
   return body;
 }

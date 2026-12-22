@@ -494,6 +494,19 @@ def test_app_redirect_is_relative_not_host_aware():
     assert resp.headers["location"] == "/app/"
 
 
+def test_client_paths_after_the_swap():
+    """The current client is /app/, the previous one /app/legacy/, and old /app/next/ links still land."""
+    client = TestClient(app)
+    for path, to in (("/app/next", "/app/"), ("/app/next/", "/app/"), ("/app/next/index.html", "/app/"),
+                     ("/app/next/?api=x", "/app/?api=x"), ("/app/legacy", "/app/legacy/")):
+        resp = client.get(path, follow_redirects=False)
+        assert (resp.status_code, resp.headers["location"]) == (307, to), path
+    assert 'src="app.js"' in client.get("/app/").text
+    assert 'from "../reveal.js"' in client.get("/app/legacy/").text
+    for path in ("/app/app.js", "/app/style.css", "/app/vendor/preact.js", "/app/reveal.js"):
+        assert client.get(path).status_code == 200, path
+
+
 # ---------------------------------------------------------------------------
 # Rabbit hunt over REST (see also HANDOFF.md Bug 3 and Bug 4)
 # ---------------------------------------------------------------------------

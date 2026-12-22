@@ -1,5 +1,5 @@
-// The new table client's markup. It draws from the store app.js keeps: nothing here talks to the server or holds
-// state of its own, so a redraw is always safe. Element ids and classes match ../index.html's, which the client
+// The table client's markup. It draws from the store app.js keeps: nothing here talks to the server or holds
+// state of its own, so a redraw is always safe. Element ids and classes match legacy/index.html's, which the client
 // tests and tools/browser_pass.js read.
 
 import { h, createRef } from "./vendor/preact.js";
@@ -230,7 +230,7 @@ function Switcher({ tables, busy, on }) {
 }
 
 export function App({ store, on }) {
-  const stats = "../analytics.html" + (store.tableId ? `?table=${encodeURIComponent(store.tableId)}` : "");
+  const stats = "analytics.html" + (store.tableId ? `?table=${encodeURIComponent(store.tableId)}` : "");
   const atStart = store.screen === "setup" && !store.resuming;
   const choosing = atStart && !store.demo;
   return html`

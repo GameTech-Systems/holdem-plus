@@ -1,4 +1,4 @@
-/* The new table client. Carried over from ../index.html, which goes away once this one replaces it. */
+/* The table client. */
 :root {
   --bg: #14171C;
   --felt: #1B3A2F;
@@ -238,7 +238,6 @@ a { color: var(--accent); }
 .card.reveal-in { animation: reveal-card-in 0.3s ease forwards; }
 
 [hidden] { display: none !important; }
-.preview-note { font-size: 0.85rem; margin-top: 0.5rem; }
 .spaced { margin-top: 1rem; }
 .join-row { margin-top: 0.9rem; }
 #last-hand-banner button { margin-left: 0.6rem; }

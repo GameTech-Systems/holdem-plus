@@ -1466,6 +1466,7 @@ _restore()
 
 from pathlib import Path
 
+from fastapi import Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -1491,6 +1492,21 @@ async def _redirect_app_to_index() -> RedirectResponse:
     server behind the proxy thinks its own address is.
     """
     return RedirectResponse(url="/app/")
+
+
+# The previous client, kept for one release. Same reason as above for spelling the redirect out.
+@app.get("/app/legacy", include_in_schema=False)
+async def _redirect_legacy() -> RedirectResponse:
+    return RedirectResponse(url="/app/legacy/")
+
+
+# The current client was served at /app/next/ before it took over /app/: keep those links working.
+@app.get("/app/next", include_in_schema=False)
+@app.get("/app/next/", include_in_schema=False)
+@app.get("/app/next/index.html", include_in_schema=False)
+async def _redirect_next(request: Request) -> RedirectResponse:
+    query = request.url.query  # "?api=..." picks the server the page talks to
+    return RedirectResponse(url="/app/" + (f"?{query}" if query else ""))
 
 
 _static_dir = Path(__file__).parent / "static"
