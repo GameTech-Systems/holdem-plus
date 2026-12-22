@@ -25,11 +25,11 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 | `analytics.py`, `demo_showcase.py` | Instrumentation; two scripted showcase hands. |
 | `api.py` | REST + WebSocket layer. In-memory, single process. |
 | `demo_limits.py` | Per-IP rate limits, table and seat caps, idle cleanup for the public demo (used by `api.py`). |
-| `test_*.py` | 293 tests (`pytest -q`). |
+| `test_*.py` | 329 tests (`pytest -q`). |
 | `static/index.html` | The table client. `static/strategy.html` is the Strategy Guide; its numbers load from `static/strategy-data.json` (2 to 10 players). `static/operator.html` is the one-page summary for poker rooms; its numbers are `static/operator-numbers.json`, written by `sim/operator_numbers.py` (deterministic; `--check` compares). The guide's "Short stacks" section reads `static/fold-equity.json`, written by `sim/fold_equity.c` (push-or-fold model; see `sim/README.md`). |
 | `sim/` | C simulator, evaluator validation scripts, `run_checks.sh`, `README.md` (replication notes). |
 | `.github/workflows/` | `equity-sim.yml` (simulation), `tests.yml` (pytest), `unpack-zip.yml` (zip updates). |
-| `HANDOFF.md`, `POLISH_PLAN.md`, `docs/` | Current state, backlog, audit records. |
+| `HANDOFF.md`, `POLISH_PLAN.md`, `docs/` | Current state, backlog, audit records. `docs/RULES.md`: the rules as the engine plays them. |
 | `Dockerfile`, `render.yaml`, `fly.toml`, `Procfile`, `DEPLOYMENT.md` | Deployment. |
 | `LICENSE`, `NOTICE`, `TRADEMARKS.md`, `CODE_OF_CONDUCT.md` | Legal. Edit by hand only. |
 
@@ -37,7 +37,7 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 
 1. `git clone https://github.com/GameTech-Systems/holdem-plus.git` (network access has varied between sessions;
    try it before assuming either way). If it works, the clone is the source of truth, not any pasted copy.
-2. `bash sim/run_checks.sh py` should end `293 passed`. `bash sim/run_checks.sh sim` (about 3 minutes) runs every
+2. `bash sim/run_checks.sh py` should end `329 passed`. `bash sim/run_checks.sh sim` (2 to 4 minutes on 4 cores) runs every
    simulator and evaluator check and confirms `static/strategy.html` still matches a fresh simulation exactly.
 3. Read `HANDOFF.md` section 0 and 1.
 

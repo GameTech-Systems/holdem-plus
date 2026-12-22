@@ -34,5 +34,5 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [x] S19 Audit round A1: Claude Code pass over the checklist (Sonnet · high)
 - [x] S20 Audit round A2: fix what A1 found (Sonnet · high), landed in PR 5
 - [x] S21 Audit round A3: Claude Code pass over the A1 verdicts and A2 fixes (Opus · high)
-- [ ] S22 Audit round A4: fix what A3 found, the frozen table first (Sonnet · high)
+- [x] S22 Audit round A4: fix what A3 found, the frozen table first (Sonnet · high)
 - [ ] S23 Audit round A5: human expert review (owner)

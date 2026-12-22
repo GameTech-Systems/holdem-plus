@@ -34,7 +34,7 @@ python3 example_usage.py      # runs a hand + a small tournament, no network
 uvicorn api:app --reload      # real server at http://127.0.0.1:8000
 ```
 
-Interactive API docs are at `/docs` once the server's running.
+Interactive API docs are off by default; start the server with `HOLDEM_PLUS_DOCS=on` to get them at `/docs`.
 
 ## Before you open a PR
 
@@ -66,7 +66,7 @@ tweak:
 
 - **Rabbit Runner, multi-card reveal.** `orchestrator.Hand.rabbit_hunt()`
   always reveals exactly the river card, for a player who folds during
-  turn or river betting (see that method's and
+  turn betting (see that method's and
   `is_eligible_for_rabbit_hunt()`'s docstrings). A real operator might
   reasonably want to let a player who folds *earlier* (preflop or on
   the flop) pay to reveal **both** remaining streets (turn and river)
@@ -75,7 +75,7 @@ tweak:
   version — it needs its own pricing decision (one fee for two cards,
   or two separate fees?), its own eligibility window, and its own
   accounting the way the current fee already threads through
-  `Tournament.stacks` (see `api.py`'s `rabbit_hunt` endpoint). Not
+  `Tournament.stacks` (see `Tournament.rabbit_hunt`). Not
   needed for this demo; flagged here so it doesn't get bolted on in a
   hurry if it comes up.
 

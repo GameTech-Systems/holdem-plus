@@ -28,7 +28,7 @@ analytics.py                hands/hour, pot vs blinds, showdown frequency, hand-
 demo_showcase.py            three scripted, deterministic showcase hands (GET /demo/script)
 api.py                      REST + WebSocket layer
 example_usage.py            runnable orchestrator example
-test_*.py                   293 tests (pytest)
+test_*.py                   329 tests (pytest)
 static/index.html           the demo table client (vanilla JS), served at /app/; links to the Strategy Guide
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
 static/operator.html        the game on one page for poker rooms (rules, dealing, Rabbit Runner, math, links)
@@ -44,10 +44,11 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 293 passed
-bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, about 2 minutes
+bash sim/run_checks.sh py        # pytest: 329 passed
+bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
 python3 example_usage.py         # orchestrator demo, no network
-uvicorn api:app --reload         # server on http://127.0.0.1:8000 (Swagger UI at /docs)
+uvicorn api:app --reload         # server on http://127.0.0.1:8000
+                                 # HOLDEM_PLUS_DOCS=on adds Swagger UI at /docs
 ```
 
 ## Updating the repo with a zip
@@ -83,7 +84,7 @@ Without `player_id`, `/state` and the WebSocket give the public spectator view (
 with a rigged deck: "The Plus Card" (the plus card, a 3rd hole card, completes a straight not reachable with two), "Rabbit
 Runner" (a turn fold, then a paid peek at the river) and "Side Pots" (a short stack all in; main and side pot won by
 different players). The landing page animates them and keeps a collapsible
-"Hands played so far" log. They are scripted because Rabbit Runner only appears after a turn or river fold, which
+"Hands played so far" log. They are scripted because Rabbit Runner only appears after a turn fold, which
 the reference bot essentially never does.
 
 **Hand history.** `GET /tables/<id>/hands` returns every hand at a table (most recent first, up to 500 retained),
