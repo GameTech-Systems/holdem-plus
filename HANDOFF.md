@@ -7,7 +7,7 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the new table client matches the old one in the automated checks (ledger S27)
+## 0. Latest session (2026-12-22): the new table client matches the old one in the automated checks (ledger S27, pull request #14)
 
 `tools/browser_pass.js` takes the client's path as a third argument, and `next.browser.test.js` takes `CLIENT_PATH`;
 `bash sim/run_checks.sh client` runs the browser tests against both clients. Against `/app/`, the five tests of
