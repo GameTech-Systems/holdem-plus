@@ -8,7 +8,7 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ## 0. Latest session (2026-12-22): audit round A4, fix round 2 (ledger S22)
 
-Every finding in `docs/AUDIT_2026-12_A3.md` is fixed; the table there under "Fixed in round A4" says where. Rules as
+Every finding in `docs/AUDIT_2026-12_A3.md` is fixed (pull request #9); the table there under "Fixed in round A4" says where. Rules as
 the engine now plays them are in `docs/RULES.md`; regression tests are in `test_audit_a3.py`. Behaviour that changed:
 tournaments use a dead button, the Rabbit Runner is offered after turn folds only, `/start` needs a seated player,
 `/docs` is off unless `HOLDEM_PLUS_DOCS=on`, and a visitor has a cap on open tables. Verified by tests, the A1 and A3
