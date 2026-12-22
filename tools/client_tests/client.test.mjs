@@ -1,12 +1,12 @@
-// Unit tests for the parts of static/next/ that have no DOM: the saved seats and the demo's pacing.
+// Unit tests for the parts of static/ that have no DOM: the saved seats and the demo's pacing.
 //
-//   node --test tools/client_tests/next.test.mjs
+//   node --test tools/client_tests/client.test.mjs
 
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createSeatMemory, LOCAL_KEY, SESSION_KEY, MAX_SAVED } from "../../static/next/seats.js";
-import { createDemo, EVENT_MS, HIGHLIGHT_MS, BETWEEN_HANDS_MS } from "../../static/next/demo.js";
+import { createSeatMemory, LOCAL_KEY, SESSION_KEY, MAX_SAVED } from "../../static/seats.js";
+import { createDemo, EVENT_MS, HIGHLIGHT_MS, BETWEEN_HANDS_MS } from "../../static/demo.js";
 
 // ---------- saved seats ----------
 

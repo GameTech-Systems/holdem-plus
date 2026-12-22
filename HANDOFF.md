@@ -7,30 +7,25 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the new table client matches the old one and passed the owner's click-through (ledger S27, pull request #14)
+## 0. Latest session (2026-12-22): the new client is `/app/` (ledger S28)
 
-`tools/browser_pass.js` takes the client's path as a third argument, and `next.browser.test.js` takes `CLIENT_PATH`;
-`bash sim/run_checks.sh client` runs the browser tests against both clients. Against `/app/`, the five tests of
-screens it does not have (saved seats, several tables) are skipped.
+The Preact client moved from `static/next/` to `static/` and is served at `/app/`. The previous client is
+`static/legacy/index.html`, at `/app/legacy/`, **for one release; delete it after that** (with its half of
+`run_checks.sh client`, the `/app/legacy` route and the `currentOnly` skips). `/app/next/` redirects to `/app/`.
+The old client no longer opens a second WebSocket when the player presses Start.
 
-**Found and fixed.** Behavior matched. A comparison of the two stylesheets and of screenshots found styles the new
-client had not carried over (hand history's arrow, the demo's line animation and spacing) and two it had added by
-accident (a gold border on the demo panel, a gap under "Watch the demo"). The browser pass's Strategy Guide view
-check had been passing without looking at a single chart: it still asked for the old table-size menu, not the slider.
+**Verified.** 368 tests; `run_checks.sh client` (26 unit tests, 7 replay tests on each client, screen tests 8 of 8
+on the current one and 3 of 8 on the old, the other 5 being screens it does not have); the browser pass on both, no
+failures. The links of the table pages, Strategy Guide, operator and stats pages answer 200. All in headless
+Chromium against a local server. **Nobody has clicked through the deployed site since the move.**
 
-**Verified.** 367 tests; `run_checks.sh client` (26 unit tests, 7 replay tests on each client, screen tests 2 of 2 on
-the old and 7 of 7 on the new); the browser pass on both clients, no failures and no console errors. All in headless
-Chromium against a local server. **The owner then reported the click-through of `/app/next/` as passed, so S27 is
-done.** The checklist is at the end of `docs/BROWSER_PASS_2026-12.md`.
-
-Earlier sessions are in git history (`git show e6673f2:HANDOFF.md`) and the audit records in `docs/`.
+Earlier sessions are in git history (`git show f21e318:HANDOFF.md`) and the audit records in `docs/`.
 
 ---
 
 ## 1. Do these next, in order
 
-1. Make the new client `/app/`, in its own session (the `../` links and the `../reveal.js` import change with it),
-   keep the old one at `/app/legacy/` for one release, then delete it.
+1. After one release with the new client at `/app/`, delete the old one (section 0).
 2. Owner's click-through of the deployed site on a real phone and laptop (ledger S2), using
    `docs/BROWSER_PASS_2026-12.md` as the checklist. Then audit round A5, a human expert review (ledger S23).
 3. Hosting: the free plan still has cold starts and loses tables on every restart. Keeping them now needs only a
@@ -72,8 +67,7 @@ or the guide's numbers, regenerate, then run `bash sim/run_checks.sh sim` and `b
 
 ## 3. Not built
 
-`/app/` has no screen for a multi-table game and a reload there still loses the seat (`/app/next/` has both). No
-action clock (one absent player stalls their table), no auth beyond guest tokens, and
+No action clock (one absent player stalls their table), no auth beyond guest tokens, and
 no program that models deep-stack play (re-raises and postflop). The engine does not let several short
 all-ins that add up to a full raise reopen the betting. Cards are turned face up during an all-in replay only when
 every player left is all in. Details and sizing are in `POLISH_PLAN.md`.

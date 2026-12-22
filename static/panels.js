@@ -1,5 +1,5 @@
 // Markup for the parts around the table: the scripted demo and the hand history. Like views.js it only draws from
-// the store. Element ids and classes match ../index.html's.
+// the store. Element ids and classes match legacy/index.html's.
 
 import { h } from "./vendor/preact.js";
 import htm from "./vendor/htm.js";

@@ -1,12 +1,12 @@
-// The new table client, served at /app/next/, on the same API as ../index.html: setup, lobby, table and actions,
+// The table client, served at /app/: setup, lobby, table and actions,
 // hand history, the scripted demo, games over several tables, and taking a seat back after a reload.
 // Preact and htm, vendored as plain ES modules; no build step.
 //
 // Everything on screen comes from `store`, redrawn after each change. The redraw is synchronous on purpose:
-// ../reveal.js asks what is on the felt right after telling the view to draw it.
+// ./reveal.js asks what is on the felt right after telling the view to draw it.
 
 import { h, render } from "./vendor/preact.js";
-import { createReveal } from "../reveal.js";
+import { createReveal } from "./reveal.js";
 import { App, nameOf, winnersText, tableName } from "./views.js";
 import { createSeatMemory } from "./seats.js";
 import { createDemo } from "./demo.js";

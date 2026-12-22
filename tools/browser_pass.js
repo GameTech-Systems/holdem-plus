@@ -1,5 +1,5 @@
 // Automated browser pass of the Hold'em Plus demo (ledger step S1).
-// Usage: node tools/browser_pass.js <baseUrl> <outDir> [clientPath]   (clientPath: /app/, the default, or /app/next/)
+// Usage: node tools/browser_pass.js <baseUrl> <outDir> [clientPath]   (clientPath: /app/, the default, or /app/legacy/)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');

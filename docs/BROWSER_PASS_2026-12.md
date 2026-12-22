@@ -8,10 +8,11 @@ unfixed code, `after-*` with the fixes in this change); the raw check output is 
 ```
 python3 -m uvicorn api:app --port 8000 &
 node tools/browser_pass.js http://localhost:8000 /tmp/browser-pass            # /app/
-node tools/browser_pass.js http://localhost:8000 /tmp/browser-pass /app/next/  # the new client
+node tools/browser_pass.js http://localhost:8000 /tmp/browser-pass /app/legacy/  # the previous client
 ```
 
-Start the server with `HOLDEM_PLUS_RATE_LIMITS=off`. The findings below are from the first pass, on the old client.
+Start the server with `HOLDEM_PLUS_RATE_LIMITS=off`. The findings below are from the first pass, on the old client. (Since ledger S28 the then new client is `/app/`
+and the old one `/app/legacy/`.)
 
 **Where it ran.** The session's container could not reach `holdem-plus-demo.onrender.com` (network policy), so the
 full scripted pass ran against the same `main` code served locally (`a82c7a2`, which is what Render deploys). The
@@ -71,7 +72,7 @@ rule asks for. That is the next step (the owner's click-through), using this rep
 
 **Passed: the owner reported it on 2026-12-22.** The per-row results were not recorded.
 
-On a real phone and a real laptop, at https://holdem-plus-demo.onrender.com/app/next/ . The first visit after idle
+On a real phone and a real laptop, at https://holdem-plus-demo.onrender.com/app/ (at the time of the click-through: `/app/next/`). The first visit after idle
 takes about half a minute. Two players can be two tabs, or the phone and the laptop (join with the table id).
 
 | Check | Phone | Laptop |
