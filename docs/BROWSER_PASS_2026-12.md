@@ -69,6 +69,8 @@ rule asks for. That is the next step (the owner's click-through), using this rep
 
 ## Owner's click-through of the new client
 
+**Passed: the owner reported it on 2026-12-22.** The per-row results were not recorded.
+
 On a real phone and a real laptop, at https://holdem-plus-demo.onrender.com/app/next/ . The first visit after idle
 takes about half a minute. Two players can be two tabs, or the phone and the laptop (join with the table id).
 
