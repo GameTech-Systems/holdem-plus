@@ -1,8 +1,8 @@
 name: Tests
 
-# Runs the pytest suite on every push to main and every pull request that touches code. The unpack-zip workflow
-# runs the same script before it commits, so a zip upload is checked before it lands; this covers hand uploads
-# and pull requests. Docs-only changes are skipped.
+# Runs the pytest suite and the table client's tests on every push to main and every pull request that touches code.
+# The unpack-zip workflow runs the pytest half before it commits, so a zip upload is checked before it lands; this
+# covers hand uploads and pull requests. Docs-only changes are skipped.
 on:
   push:
     branches: [main]
@@ -20,3 +20,20 @@ jobs:
           python-version: "3.12"
       - name: pytest
         run: bash sim/run_checks.sh py
+
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: client tests
+        run: bash sim/run_checks.sh client
