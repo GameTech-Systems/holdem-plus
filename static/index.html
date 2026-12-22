@@ -447,6 +447,7 @@
 
   <section id="game-section" style="display:none;">
     <div id="last-hand-banner"></div>
+    <p class="hint" id="table-line" style="display:none;"></p>
 
     <div class="table-wrap">
       <div class="felt">
@@ -782,7 +783,13 @@ function enterLobby() {
 }
 
 async function refreshLobby() {
-  const state = await api(`/tables/${tableId}/state`);
+  let state;
+  try {
+    state = await api(`/tables/${tableId}/state`);
+  } catch (e) {
+    setTimeout(refreshLobby, 1500); // the server may be restarting
+    return;
+  }
   document.getElementById("lobby-seated").textContent = state.seated_players.length;
   if (state.status === "in_progress") {
     enterGame();
@@ -895,7 +902,10 @@ function renderCardBack() {
 let liveCommunityCount = 0;      // community cards this client has actually watched land on the felt, for whichever hand is currently `state.hand`
 let revealedHandNumber = null;   // last_hand.hand_number this client has already resolved (played back, or found nothing to play) -- last_hand itself stays non-null on every subsequent poll, so without this we'd replay the same reveal on every single one
 let revealChainActive = false;   // true for the duration of a runRevealSequence() call
-let feltHandNumber = null;       // which hand (hands_completed numbering) the seats on the felt belong to
+let feltHandNumber = null;       // which hand (the server's hand_number) the seats on the felt belong to
+let feltTable = null;            // which table of the game they are (a game can have several)
+let revealedTable = null;        // the table revealedHandNumber was played at
+let severalTables = false;
 let revealSkipRequested = false;
 let pendingRevealResolve = null; // the resolve() of whichever revealSleep() is currently pending, if any -- lets the Skip button cut a wait that's already in flight short, not just suppress future ones
 let latestReceivedState = null;  // always the most recent state received, even mid-reveal, so settling in at the end of a reveal never renders something stale
@@ -1016,7 +1026,8 @@ async function replayMissedHands(lastHand, firstNumber) {
   let hands = [];
   try {
     const count = Math.min(5, lastHand.hand_number - firstNumber + 1);
-    const data = await api(`/tables/${tableId}/hands?limit=${count}`);
+    const table = encodeURIComponent(lastHand.table);
+    const data = await api(`/tables/${tableId}/hands?limit=${count}&table=${table}`);
     hands = data.hands
       .filter((h) => h.hand_number >= firstNumber && h.hand_number <= lastHand.hand_number)
       .reverse(); // the API lists newest first
@@ -1046,6 +1057,7 @@ function drawPastHand(finished, handNumber) {
     players: seated.map((pid) => ({ player_id: pid, hole_card_count: 2, folded: folded.has(pid) })),
   });
   feltHandNumber = handNumber;
+  feltTable = finished.table;
 }
 
 function finishReveal() {
@@ -1130,15 +1142,25 @@ let lastShownHandKey = null;
 function render(state) {
   if (state && state.display_names) displayNames = { ...displayNames, ...state.display_names };
   updateHandHistoryCount(state);
+  if (state) severalTables = state.table_size < state.max_seats && state.seated_players.length > state.table_size;
   latestReceivedState = state;
   if (revealChainActive) return; // a reveal is already playing out; it re-dispatches on the freshest state once it finishes (see runRevealSequence above)
 
   const lastHand = state.last_hand;
   if (lastHand && lastHand.hand_number !== revealedHandNumber) {
-    const firstNew = (revealedHandNumber || 0) + 1;
+    // Hand numbers at one table go up but are not consecutive when there are
+    // several tables, so the server says which hand came before this one.
+    const sameTable = revealedHandNumber === null || revealedTable === lastHand.table;
+    const seen = revealedHandNumber || 0;
+    const missed = sameTable && (lastHand.previous_hand_number || 0) > seen;
+    const firstNew = missed ? seen + 1 : lastHand.hand_number;
     revealedHandNumber = lastHand.hand_number;
-    const seatsAlreadyOnFelt = document.getElementById("seats").children.length > 0;
-    if (seatsAlreadyOnFelt && (lastHand.hand_number !== feltHandNumber || firstNew < lastHand.hand_number)) {
+    revealedTable = lastHand.table;
+    // A hand from a table whose seats are not on screen (this player has just
+    // been moved) is not replayed over someone else's seats.
+    const seatsAlreadyOnFelt = document.getElementById("seats").children.length > 0
+      && (feltTable === null || lastHand.table === feltTable);
+    if (seatsAlreadyOnFelt && (lastHand.hand_number !== feltHandNumber || missed)) {
       replayMissedHands(lastHand, firstNew);
       return;
     }
@@ -1168,10 +1190,34 @@ function render(state) {
   renderLiveState(state);
 }
 
+function tableName(id) { return `table ${String(id || "").slice(1)}`; }
+
+function ordinal(n) {
+  const tail = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
+  return `${n}${tail}`;
+}
+
+// Which table of how many, for a game spread over several.
+function renderTableLine(state) {
+  const line = document.getElementById("table-line");
+  line.style.display = severalTables && state.viewing_table ? "block" : "none";
+  if (!severalTables || !state.viewing_table) return;
+  const left = state.tables.reduce((n, t) => n + t.players.length, 0);
+  const place = (state.places || {})[playerId];
+  const here = place
+    ? `You finished ${ordinal(place)}. Watching ${tableName(state.viewing_table)}`
+    : `You are at ${tableName(state.viewing_table)}`;
+  line.textContent = state.status === "complete"
+    ? (place ? `You finished ${ordinal(place)} of ${state.seated_players.length}.` : "")
+    : `${here} · ${state.tables.length} ${state.tables.length === 1 ? "table" : "tables"}, `
+      + `${left} of ${state.seated_players.length} players left.`;
+}
+
 function renderLiveState(state) {
   const communityEl = document.getElementById("community-cards");
   communityEl.innerHTML = "";
   const hand = state.hand;
+  renderTableLine(state);
 
   if (!hand) {
     document.getElementById("pot-line").textContent =
@@ -1181,10 +1227,11 @@ function renderLiveState(state) {
     actionsEl.innerHTML = "";
     liveCommunityCount = 0;
     feltHandNumber = null;
+    feltTable = null;
     const hint = document.getElementById("turn-hint");
     if (state.status === "complete") {
-      const champ = Object.entries((state.last_hand || {}).payouts || {})
-        .filter(([, amt]) => amt > 0).map(([pid]) => shortId(pid));
+      const champ = Object.entries(state.places || {})
+        .filter(([, place]) => place === 1).map(([pid]) => shortId(pid));
       hint.textContent = "Tournament complete" + (champ.length === 1 ? `: ${champ[0]} has all the chips.` : ".");
       const again = document.createElement("button");
       again.textContent = "Start a new table";
@@ -1205,7 +1252,8 @@ function renderLiveState(state) {
     document.getElementById("pot-line").textContent = `Blinds ${hand.small_blind}/${hand.big_blind} · Pot: ${hand.pot_total}`;
   }
 
-  feltHandNumber = (state.hands_completed || 0) + 1;
+  feltHandNumber = hand.hand_number;
+  feltTable = state.viewing_table;
   renderSeats(hand);
   renderActions(hand);
 }
@@ -1368,7 +1416,7 @@ function renderHandHistory(data) {
     const summary = document.createElement("summary");
     const numSpan = document.createElement("span");
     numSpan.className = "history-hand-num";
-    numSpan.textContent = `Hand #${h.hand_number}`;
+    numSpan.textContent = `Hand #${h.hand_number}` + (severalTables ? ` · ${tableName(h.table)}` : "");
     summary.appendChild(numSpan);
 
     if (h.community_cards && h.community_cards.length) {
