@@ -7,7 +7,7 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the new table client, first screens (ledger S25)
+## 0. Latest session (2026-12-22): the new table client, first screens (ledger S25, pull request #12)
 
 Second session of the Preact rewrite. **`/app/next/` has setup, lobby, table and actions**, on the same API, with no
 build step: `static/next/` (`app.js` session, network and the view `reveal.js` draws through; `views.js` markup;
