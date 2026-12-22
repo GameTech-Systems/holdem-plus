@@ -42,7 +42,7 @@ Earlier sessions are in git history (`git show 712d98b:HANDOFF.md`) and the audi
    `docs/BROWSER_PASS_2026-12.md` as the checklist. Then audit round A5, a human expert review (ledger S23).
 3. Hosting: the free plan still has cold starts and loses tables on every restart. Keeping them now needs only a
    persistent disk and `HOLDEM_PLUS_DB` (`DEPLOYMENT.md`).
-4. A first outside-model round covered phase 4 (`docs/AUDIT_2026-12_S5.md`). S15, before any pitch, still needs
+4. A first outside-model round covered phase 4 (`docs/AUDIT_2026-12_S5.md`). S15 still needs
    another vendor over the whole project.
 5. Deep-stack opening ranges are still provisional: they need re-raises and postflop play, which no program here
    models yet.
