@@ -142,6 +142,11 @@ class Hand:
     (player_id, starting_stack) in table-seating order, with the button
     seat at index `button_index`.
 
+    `blinds`, if given, is (small blind index or None, big blind index) for
+    a tournament's dead button rule, where the small blind can be dead. With
+    a dead button, `button_index` is the seat just before the empty one.
+    Without it the blinds follow the button.
+
     `deck`, if given, is treated as a stack (deal draws from the end via
     .pop()) and used verbatim instead of a fresh shuffle -- primarily for
     deterministic testing/replay, but also a reasonable hook for a future
@@ -156,6 +161,7 @@ class Hand:
         big_blind: int,
         rng: Optional[random.Random] = None,
         deck: Optional[List[Card]] = None,
+        blinds: Optional[Tuple[Optional[int], int]] = None,
     ) -> None:
         if len(seat_order) < 2:
             raise OrchestratorError("A hand needs at least 2 players")
@@ -172,6 +178,8 @@ class Hand:
         self.button_index = button_index
         self.small_blind = small_blind
         self.big_blind = big_blind
+        self.starting_stacks: Dict[str, int] = dict(seat_order)
+        self._blinds = blinds
 
         if deck is not None:
             self.deck: List[Card] = list(deck)
@@ -234,31 +242,30 @@ class Hand:
     def final_stacks(self) -> Dict[str, int]:
         return {p.player_id: p.stack for p in self.player_states}
 
+    def has_player(self, player_id: str) -> bool:
+        return any(p.player_id == player_id for p in self.player_states)
+
+    def has_folded(self, player_id: str) -> bool:
+        return self._player(player_id).folded
+
+    def chips_behind(self, player_id: str) -> int:
+        return self._player(player_id).stack
+
+    def take_fee(self, player_id: str, amount: int) -> None:
+        """Remove chips from a player's stack behind, outside the pot."""
+        self._player(player_id).stack -= amount
+
     def is_eligible_for_rabbit_hunt(self, player_id: str) -> bool:
         """
-        Per the spec: a player who folds on the turn or river (i.e. after
-        the 4th street card has already been revealed) may pay one small
-        blind to see the river they'd have faced. Folding earlier
-        (preflop or on the flop street) is not eligible -- there's more
-        of the hand left undealt-in-spirit at that point, and the source
-        spec ties this specifically to "folding after 4th street."
+        A player who folds on the turn (the 4th street card face up, the
+        river still face down) may pay one small blind to see the river.
+        Folding earlier is not eligible, and neither is folding on the
+        river: that card is already face up for everyone.
         """
-        return self._fold_street.get(player_id) in (
-            Street.TURN_BETTING,
-            Street.RIVER_BETTING,
-        )
+        return self._fold_street.get(player_id) == Street.TURN_BETTING
 
-    def rabbit_hunt(self, player_id: str) -> List[Card]:
-        """
-        Charges the small blind (capped at whatever's left in their
-        stack) and reveals the river card that was already dealt
-        face-down as part of the front-loaded dealing procedure -- it
-        exists whether or not the hand ever reached a real river reveal.
-        Demo-mode note: the charge is simply deducted here; the "goes to
-        a dealer-tip pool" economics described in the spec are a
-        live-casino-only concept (see Section 2a of the plan) and aren't
-        modeled as real money anywhere in this fake-money demo.
-        """
+    def check_rabbit_hunt(self, player_id: str) -> None:
+        """Raise OrchestratorError unless this player may use Rabbit Runner now."""
         if not self.is_complete:
             raise OrchestratorError("Rabbit hunt is only available after the hand is complete")
         if player_id in self.rabbit_hunts:
@@ -266,11 +273,28 @@ class Hand:
         if not self.is_eligible_for_rabbit_hunt(player_id):
             raise OrchestratorError(
                 f"{player_id} is not eligible for rabbit hunt "
-                f"(must have folded on the turn or river)"
+                f"(must have folded on the turn)"
             )
 
+    def rabbit_hunt(self, player_id: str, chips: Optional[int] = None) -> List[Card]:
+        """
+        Charges the small blind and reveals the river card that was already
+        dealt face-down as part of the front-loaded dealing procedure -- it
+        exists whether or not the hand ever reached a real river reveal.
+
+        The fee is capped at `chips`, the player's stack as it is now
+        (default: their stack when this hand ended). In a tournament the
+        next hand may already be running, so use Tournament.rabbit_hunt,
+        which also takes the fee from the chips that hand was dealt with.
+        Demo-mode note: the charge is simply deducted here; the "goes to
+        a dealer-tip pool" economics described in the spec are a
+        live-casino-only concept (see Section 2a of the plan) and aren't
+        modeled as real money anywhere in this fake-money demo.
+        """
+        self.check_rabbit_hunt(player_id)
+
         player = self._player(player_id)
-        cost = min(self.small_blind, player.stack)
+        cost = min(self.small_blind, player.stack if chips is None else chips)
         player.stack -= cost
         self.rabbit_hunts[player_id] = cost
 
@@ -297,9 +321,13 @@ class Hand:
             for p in order:
                 p.hole_cards.append(self._draw())
 
-    def _post_blinds(self) -> Tuple[int, int]:
+    def _post_blinds(self) -> Tuple[Optional[int], int]:
         n = len(self.player_states)
-        if n == 2:
+        if self._blinds is not None:
+            sb_idx, bb_idx = self._blinds
+            if not (0 <= bb_idx < n) or sb_idx == bb_idx or (sb_idx is not None and not 0 <= sb_idx < n):
+                raise OrchestratorError("blinds out of range")
+        elif n == 2:
             # Heads-up convention: the button posts the small blind.
             sb_idx = self.button_index
             bb_idx = (self.button_index + 1) % n
@@ -307,7 +335,8 @@ class Hand:
             sb_idx = (self.button_index + 1) % n
             bb_idx = (self.button_index + 2) % n
 
-        self._commit_forced_bet(self.player_states[sb_idx], self.small_blind)
+        if sb_idx is not None:
+            self._commit_forced_bet(self.player_states[sb_idx], self.small_blind)
         self._commit_forced_bet(self.player_states[bb_idx], self.big_blind)
         return sb_idx, bb_idx
 
@@ -326,7 +355,8 @@ class Hand:
         # docstring). We build the preflop BettingRound directly instead
         # of going through it, and attach it the same way advance() would.
         order = self.flow.active_ids_in_seat_order(self._bb_idx)
-        current_bet = max(p.committed_this_street for p in self.player_states)
+        # A big blind posted short does not lower the price for the others.
+        current_bet = max(self.big_blind, *(p.committed_this_street for p in self.player_states))
         round_ = BettingRound(
             street=Street.PREFLOP_BETTING,
             players=self.player_states,
@@ -421,13 +451,20 @@ class Hand:
         active = [p for p in self.player_states if not p.folded]
         folded_ids = [p.player_id for p in self.player_states if p.folded]
 
+        contributions = {p.player_id: p.committed_total for p in self.player_states}
+        adjusted, refund = return_uncalled_bet(contributions)
+        if refund is not None:
+            refund_pid, refund_amt = refund
+            self._player(refund_pid).stack += refund_amt
+
         if len(active) == 1:
             winner = active[0]
-            pot_total = sum(p.committed_total for p in self.player_states)
+            # An uncalled bet was returned above, so it is not "won".
+            pot_total = sum(adjusted.values())
             winner.stack += pot_total
             self.result = HandResult(
                 payouts={winner.player_id: pot_total},
-                refund=None,
+                refund=refund,
                 revealed_hands={},
                 community_cards=list(self.community_cards),
                 pots=[],
@@ -436,12 +473,6 @@ class Hand:
                 runout=list(self.runout),
             )
             return
-
-        contributions = {p.player_id: p.committed_total for p in self.player_states}
-        adjusted, refund = return_uncalled_bet(contributions)
-        if refund is not None:
-            refund_pid, refund_amt = refund
-            self._player(refund_pid).stack += refund_amt
 
         folded_id_set = set(folded_ids)
         pots = compute_side_pots(adjusted, folded_player_ids=folded_id_set)
@@ -517,7 +548,8 @@ class Tournament:
     elapsed_seconds: int = 0
     hands_by_table: Dict[str, Hand] = field(default_factory=dict)
     hand_history: List[HandResult] = field(default_factory=list)
-    _button_seat_by_table: Dict[str, int] = field(default_factory=dict)
+    # Where the button and blinds were on each table's last hand.
+    _positions_by_table: Dict[str, "_Positions"] = field(default_factory=dict)
 
     # -- setup -----------------------------------------------------------
 
@@ -569,17 +601,24 @@ class Tournament:
             )
 
         seat_numbers = sorted(occupied.keys())
-        prev_button_seat = self._button_seat_by_table.get(table_id)
-        button_seat = _next_occupied_seat(seat_numbers, prev_button_seat)
-        self._button_seat_by_table[table_id] = button_seat
+        pos = _next_positions(occupied, self._positions_by_table.get(table_id))
+        self._positions_by_table[table_id] = pos
 
-        rotated_seats = _rotate_to_start_at(seat_numbers, button_seat)
+        # Rotate so that index 0 is the button, or, when the button is dead,
+        # the first player after it (the button is then "before" index 0).
+        dead_button = pos.button_seat not in occupied
+        first = _next_occupied_seat(seat_numbers, pos.button_seat) if dead_button else pos.button_seat
+        rotated_seats = _rotate_to_start_at(seat_numbers, first)
         seat_order = [(occupied[s], self.stacks[occupied[s]]) for s in rotated_seats]
 
         level = self.current_blind_level()
         hand = Hand(
             seat_order=seat_order,
-            button_index=0,  # list is pre-rotated so index 0 is always the button
+            button_index=len(rotated_seats) - 1 if dead_button else 0,
+            blinds=(
+                rotated_seats.index(pos.sb_seat) if pos.sb_posts else None,
+                rotated_seats.index(pos.bb_seat),
+            ),
             small_blind=level.small_blind,
             big_blind=level.big_blind,
             rng=self.rng,
@@ -604,19 +643,79 @@ class Tournament:
         del self.hands_by_table[table_id]
 
         busted = [pid for pid, stack in result.final_stacks.items() if stack == 0]
-        # Stable order so simultaneous bust-outs still get deterministic,
-        # reproducible finishing positions from a given rng/hand outcome.
-        for pid in sorted(busted):
+        # Players busting on one hand are placed by the stack they started it
+        # with (the smaller stack finishes lower); equal stacks go by id.
+        for pid in sorted(busted, key=lambda p: (hand.starting_stacks[p], p)):
             if not self.state.players[pid].eliminated:
-                tb.eliminate_player(self.state, pid, rng=self.rng)
+                tb.eliminate_player(self.state, pid, rng=self.rng, rebalance_after=False)
 
+        # Nobody is moved off a table that is mid-hand; this runs after every
+        # hand, so a move that had to wait happens when that table finishes.
+        tb.rebalance(self.state, rng=self.rng, busy=set(self.hands_by_table))
         return result
+
+    def rabbit_hunt(self, finished: Hand, player_id: str) -> List[Card]:
+        """
+        Sell Rabbit Runner on a finished hand, taking the fee from the
+        player's chips as they are now -- including from a next hand that was
+        already dealt, whose result would otherwise give the fee back.
+        """
+        finished.check_rabbit_hunt(player_id)
+        live = next((h for h in self.hands_by_table.values() if h.has_player(player_id)), None)
+        if live is None:
+            chips = self.stacks[player_id]
+        else:
+            chips = live.chips_behind(player_id)
+            if not live.has_folded(player_id) and chips <= finished.small_blind:
+                raise OrchestratorError(
+                    "The fee would take your last chip while you are still in the next hand"
+                )
+        river = finished.rabbit_hunt(player_id, chips=chips)
+        cost = finished.rabbit_hunts[player_id]
+        if live is not None:
+            live.take_fee(player_id, cost)
+        self.stacks[player_id] -= cost
+        return river
 
     def is_complete(self) -> bool:
         return self.state.is_complete()
 
     def finalize(self) -> str:
         return tb.finalize_tournament(self.state)
+
+
+@dataclass(frozen=True)
+class _Positions:
+    button_seat: int
+    sb_seat: int
+    sb_posts: bool   # False: dead small blind
+    bb_seat: int
+    bb_player: str
+
+
+def _next_positions(occupied: Dict[int, str], prev: Optional[_Positions]) -> _Positions:
+    """
+    Dead button rule (TDA Rules 34 and 36). The big blind moves to the next
+    occupied seat, so nobody skips it or pays it twice running; the small
+    blind is the seat that just paid the big blind and the button the seat
+    that had the small blind, even if now empty. Heads-up the button posts
+    the small blind.
+    """
+    seats = sorted(occupied)
+    if prev is None:
+        button = seats[0]
+        sb, bb = (button, seats[1]) if len(seats) == 2 else (seats[1], seats[2])
+        return _Positions(button, sb, True, bb, occupied[bb])
+    bb = _next_occupied_seat(seats, prev.bb_seat)
+    if len(seats) == 2:
+        other = seats[0] if seats[1] == bb else seats[1]
+        return _Positions(other, other, True, bb, occupied[bb])
+    button, sb = prev.sb_seat, prev.bb_seat
+    if button == bb:
+        # Someone was moved in between the two blinds: take the button back one.
+        before = [s for s in seats if s < sb]
+        button = before[-1] if before else seats[-1]
+    return _Positions(button, sb, occupied.get(sb) == prev.bb_player, bb, occupied[bb])
 
 
 def _next_occupied_seat(sorted_seat_numbers: List[int], prev_seat: Optional[int]) -> int:

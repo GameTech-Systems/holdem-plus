@@ -6,15 +6,13 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): audit round A3 (ledger S21)
+## 0. Latest session (2026-12-22): audit round A4, fix round 2 (ledger S22)
 
-Claude Code rechecked the A1 verdicts and A2 fixes; record in `docs/AUDIT_2026-12_A3.md`, probes in `tools/audit_a3/`.
-**Nothing was fixed in this session. `main` has a P0 bug:** since PR 7 a table freezes for good when a blind puts a
-short stack all in with nobody left to act (`api.py` never settles a hand that is complete as it is dealt). It also makes
-`test_three_handed_shallow_stacks_...` fail about one run in five, so a red pytest run may be this and not your change.
-Next worst: the Rabbit Runner fee comes back after the next hand, multi-table play breaks chip totals (blocks S16), two
-betting-rule gaps, and one wrong sentence about the short-stack model in the guide. Hidden cards, payouts and all
-published numbers hold. This round was not an outside review. Next: S22, round A4, starting with findings 1 and 2.
+Every finding in `docs/AUDIT_2026-12_A3.md` is fixed (pull request #9); the table there under "Fixed in round A4" says where. Rules as
+the engine now plays them are in `docs/RULES.md`; regression tests are in `test_audit_a3.py`. Behaviour that changed:
+tournaments use a dead button, the Rabbit Runner is offered after turn folds only, `/start` needs a seated player,
+`/docs` is off unless `HOLDEM_PLUS_DOCS=on`, and a visitor has a cap on open tables. Verified by tests, the A1 and A3
+scripts, and Chromium against a local server. **Not** verified on the deployed site or a real phone (ledger S2).
 
 ## 0.1 Earlier session (2026-12-18): audit rounds A1 and A2 (ledger S19, S20)
 
@@ -95,8 +93,8 @@ For older sessions see git history.
 
 ## 1. Do these next, in order
 
-1. Ledger S22 (audit round A4): fix the A3 findings in the order listed, the frozen table first. Then the owner's
-   click-through on a real phone and laptop (ledger S2), using `docs/BROWSER_PASS_2026-12.md` as the checklist.
+1. Owner's click-through of the deployed site on a real phone and laptop (ledger S2), using
+   `docs/BROWSER_PASS_2026-12.md` as the checklist. Then audit round A5, a human expert review (ledger S23).
 2. Decide hosting (paid always-on, free with a waking-up screen, or Fly.io); cold starts and lost tables on
    restart stay until then, and persistence (S16) only if partners ask for longer trials.
 3. The outside-model audit round (S5, then S15 before any pitch) needs the owner to run or provide access to the
@@ -120,7 +118,9 @@ unless added to `RUNOUT_STREETS`.
 **Reveal sequence (`static/index.html`).** `render()` is a dispatcher. `revealChainActive` is the only mutual-
 exclusion guard; `revealedHandNumber` stops a hand's reveal re-running on every poll (set it before deciding
 whether there is anything to animate); every pause must go through `revealSleep()` or Skip cannot cut it short;
-`runRevealSequence()` re-enters via `render(latestReceivedState)`. Rebuild jsdom fixtures from real `TestClient`
+`runRevealSequence()` re-enters via `render(latestReceivedState)`. Several hands can finish in one request (a blind
+puts a player all in), so `replayMissedHands()` plays them from the hand history; `feltHandNumber` says which hand
+the seats on screen belong to. Rebuild jsdom fixtures from real `TestClient`
 output, never from memory of the shape. jsdom checks structure, not layout: seat crowding at 4+ and 6+ seats is
 still unseen.
 
@@ -136,7 +136,7 @@ or the guide's numbers, regenerate, then run `bash sim/run_checks.sh sim` and `b
 
 ## 3. Not built
 
-No real frontend fork (Phase 4+), no persistence, no multi-table routing in the public API, no rate limiting or
-auth beyond guest ids, no third (side-pot) showcase hand, no hand-history pagination, no analytics screen, no
-conditional third-card calculator, no position-aware or fold-equity simulation. Details and sizing are in
-`POLISH_PLAN.md`.
+No real frontend fork (Phase 4+), no persistence, no multi-table routing in the public API, no auth beyond guest
+tokens, and no program that models deep-stack play (re-raises and postflop). The engine does not let several short
+all-ins that add up to a full raise reopen the betting. Cards are turned face up during an all-in replay only when
+every player left is all in. Details and sizing are in `POLISH_PLAN.md`.

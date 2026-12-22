@@ -31,6 +31,7 @@ Run locally with:  uvicorn api:app --reload
 
 from __future__ import annotations
 
+import json
 import random
 import secrets
 import time
@@ -67,7 +68,12 @@ INTERNAL_TABLE_ID = "T1"  # Tournament's internal table id when max_table_size =
 # earlier entries have aged out of hand_history itself.
 MAX_HAND_HISTORY = 500
 
-app = FastAPI(title="Hold'em Plus Demo API", version="0.1.0")
+_DOCS = demo_limits.docs_enabled()
+app = FastAPI(
+    title="Hold'em Plus Demo API", version="0.1.0",
+    docs_url="/docs" if _DOCS else None, redoc_url=None,
+    openapi_url="/openapi.json" if _DOCS else None,
+)
 
 # Permissive for demo purposes only -- lock this down to the actual
 # frontend origin(s) before this touches anything but a local/dev demo.
@@ -92,6 +98,56 @@ async def _rate_limit(request: Request, call_next):
                 headers={"Retry-After": str(retry_after)},
             )
     return await call_next(request)
+
+
+class _LimitBody:
+    """Refuses a request body over MAX_BODY_BYTES before anything parses it,
+    whether or not the client said how long it is."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        too_large = JSONResponse({"detail": "Request body is too large"}, status_code=413)
+        declared = dict(scope["headers"]).get(b"content-length", b"0")
+        if declared.isdigit() and int(declared) > demo_limits.MAX_BODY_BYTES:
+            return await too_large(scope, receive, send)
+        body, more = bytearray(), True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > demo_limits.MAX_BODY_BYTES:
+                return await too_large(scope, receive, send)
+        replayed = False
+
+        async def replay():
+            nonlocal replayed
+            if replayed:
+                return await receive()
+            replayed = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
+app.add_middleware(_LimitBody)
+
+
+# Declared last, so it wraps everything above and also marks refusals.
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in demo_limits.SECURITY_HEADERS.items():
+        # The Swagger page (local development only) loads its code from a CDN.
+        if name == "Content-Security-Policy" and request.url.path == "/docs":
+            continue
+        response.headers.setdefault(name, value)
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +183,10 @@ class HandHistoryEntry:
     small_blind: int
     big_blind: int
     result: HandResult
+    # What GET /hands returns for this hand, built once when it is recorded
+    # (a finished hand never changes), so reading the log evaluates no cards.
+    # The rabbit hunt below is added on each read.
+    view: dict = field(default_factory=dict)
     # None until/unless a rabbit hunt is actually used on this hand --
     # see _record_rabbit_hunt_in_history(). Once set, it's permanent:
     # unlike last_completed_hand (which moves on the instant a further
@@ -145,10 +205,12 @@ class TableSession:
     status: str = "waiting"  # waiting | in_progress | complete
     tournament: Optional[Tournament] = None
     connections: Dict[WebSocket, Optional[str]] = field(default_factory=dict)
+    owner: str = ""                      # client address that created it (per-visitor table cap)
+    votes: Dict[str, bool] = field(default_factory=dict)  # one thumbs vote per seated player
     # The most recently finished hand at this table, kept around so a
     # client can see what happened even after the next hand has already
     # been dealt (see HANDOFF.md Bug 2 -- complete_hand() used to run,
-    # then _start_next_hand_if_needed() would immediately overwrite
+    # then the next deal would immediately overwrite
     # hands_by_table["T1"] with a new Hand before anything was ever sent
     # to a client, so the finished hand's payouts/showdown were computed
     # correctly but never actually reached anyone). Persisted here
@@ -244,6 +306,12 @@ def _require_guest(player_id: str, request: Request) -> None:
     if not _token_ok(player_id, _token_from(request)):
         raise HTTPException(403, "Missing or wrong guest token for this player_id")
 
+def _require_seated(session: "TableSession", player_id: str, request: Request) -> None:
+    _require_guest(player_id, request)
+    if player_id not in session.player_ids:
+        raise HTTPException(403, "Only a player seated at this table can do that")
+
+
 # Cached once per process: an empirical standard-Hold'em (best-5-of-7)
 # hand-category baseline, computed via this same codebase's evaluator
 # (see analytics.simulate_standard_holdem_baseline). Seeded for
@@ -331,18 +399,6 @@ def _sync_tournament_clock(session: TableSession) -> None:
         session.tournament.advance_clock(delta)
 
 
-def _start_next_hand_if_needed(session: TableSession) -> None:
-    t = session.tournament
-    assert t is not None
-    if t.is_complete():
-        session.status = "complete"
-        return
-    if INTERNAL_TABLE_ID in t.hands_by_table:
-        return  # a hand is already in progress
-    _sync_tournament_clock(session)
-    t.start_hand(INTERNAL_TABLE_ID)
-
-
 def _record_analytics_for_completed_hand(session: TableSession, hand: Hand, result: HandResult) -> None:
     """
     Builds and stores a HandRecord for a just-completed hand -- called
@@ -373,16 +429,45 @@ def _record_hand_history_entry(session: TableSession, hand: Hand, result: HandRe
     is for and how it differs from last_hand_result/analytics.
     """
     session.hands_completed += 1
-    session.hand_history.append(
-        HandHistoryEntry(
-            hand_number=session.hands_completed,
-            small_blind=hand.small_blind,
-            big_blind=hand.big_blind,
-            result=result,
-        )
+    entry = HandHistoryEntry(
+        hand_number=session.hands_completed,
+        small_blind=hand.small_blind,
+        big_blind=hand.big_blind,
+        result=result,
     )
+    entry.view = _serialize_hand_history_entry(entry)
+    session.hand_history.append(entry)
     if len(session.hand_history) > MAX_HAND_HISTORY:
         session.hand_history.pop(0)
+
+
+def _advance_table(session: TableSession) -> None:
+    """
+    Records every finished hand and deals the next one, until somebody has a
+    decision or the tournament is over. A hand can be over as it is dealt (a
+    blind puts a player all in and nobody is left to act): no request would
+    ever arrive to settle it, so it has to be settled here.
+    """
+    t = session.tournament
+    assert t is not None
+    while True:
+        hand = _current_hand(session)
+        if hand is not None:
+            if not hand.is_complete:
+                return
+            # Keep the result AND the finished Hand itself: the next deal
+            # replaces hands_by_table["T1"], and /rabbit-hunt and last_hand
+            # still need this one (see TableSession).
+            result = t.complete_hand(INTERNAL_TABLE_ID)
+            session.last_hand_result = result
+            session.last_completed_hand = hand
+            _record_analytics_for_completed_hand(session, hand, result)
+            _record_hand_history_entry(session, hand, result)
+        if t.is_complete():
+            session.status = "complete"
+            return
+        _sync_tournament_clock(session)
+        t.start_hand(INTERNAL_TABLE_ID)
 
 
 def _record_rabbit_hunt_in_history(
@@ -442,6 +527,10 @@ class ActionRequest(BaseModel):
 
 
 class RabbitHuntRequest(BaseModel):
+    player_id: str
+
+
+class StartRequest(BaseModel):
     player_id: str
 
 
@@ -760,8 +849,23 @@ def create_guest(payload: GuestCreateRequest) -> dict:
     return {"player_id": player_id, "display_name": display_name, "token": token}
 
 
+def _client_of(request) -> str:
+    return demo_limits.client_key(request.headers, request.client.host if request.client else None)
+
+
+def _make_room_for(client: str) -> None:
+    """Keeps one visitor from holding every table: at their cap, their least
+    recently used table with nobody connected makes way for the new one."""
+    mine = sorted((t for t in TABLES.values() if t.owner == client), key=lambda t: t.last_activity)
+    idle = [t for t in mine if not t.connections]
+    for _ in range(len(mine) - demo_limits.MAX_TABLES_PER_CLIENT + 1):
+        if not idle:
+            raise HTTPException(429, "You have as many tables open as the demo allows. Close one and try again.")
+        del TABLES[idle.pop(0).table_id]
+
+
 @app.post("/tables")
-def create_table(payload: CreateTableRequest) -> dict:
+def create_table(payload: CreateTableRequest, request: Request) -> dict:
     if payload.max_seats < 2:
         raise HTTPException(400, "max_seats must be at least 2")
     if payload.max_seats > demo_limits.MAX_SEATS:
@@ -772,6 +876,9 @@ def create_table(payload: CreateTableRequest) -> dict:
             f"starting_stack must be between {demo_limits.MIN_STARTING_STACK} and {demo_limits.MAX_STARTING_STACK}",
         )
     _cleanup_idle()
+    client = _client_of(request)
+    if RATE_LIMITER.enabled:  # off for local test runs, like the other limits
+        _make_room_for(client)
     if len(TABLES) >= demo_limits.MAX_OPEN_TABLES:
         raise HTTPException(503, "The demo has as many tables open as it can hold. Please try again later.")
     table_id = uuid.uuid4().hex[:8]
@@ -779,6 +886,7 @@ def create_table(payload: CreateTableRequest) -> dict:
         table_id=table_id,
         max_seats=payload.max_seats,
         starting_stack=payload.starting_stack,
+        owner=client,
     )
     return {"table_id": table_id, "max_seats": payload.max_seats, "starting_stack": payload.starting_stack}
 
@@ -799,8 +907,9 @@ def join_table(table_id: str, payload: JoinTableRequest, request: Request) -> di
 
 
 @app.post("/tables/{table_id}/start")
-def start_table(table_id: str) -> dict:
+def start_table(table_id: str, payload: StartRequest, request: Request) -> dict:
     session = _get_table(table_id)
+    _require_seated(session, payload.player_id, request)
     if session.status != "waiting":
         raise HTTPException(400, f"Table is already {session.status}")
     if len(session.player_ids) < 2:
@@ -814,7 +923,7 @@ def start_table(table_id: str) -> dict:
     )
     session.started_at = time.time()
     session.status = "in_progress"
-    _start_next_hand_if_needed(session)
+    _advance_table(session)
     return {"table_id": table_id, "status": session.status}
 
 
@@ -848,7 +957,7 @@ def get_hand_history(table_id: str, limit: int = 50) -> dict:
         raise HTTPException(400, "limit must be positive")
     recent = session.hand_history[-limit:]
     return {
-        "hands": [_serialize_hand_history_entry(e) for e in reversed(recent)],
+        "hands": [{**e.view, "rabbit_hunt": e.rabbit_hunt} for e in reversed(recent)],
         "total_hands_played": session.hands_completed,
         # How many entries are kept (at most MAX_HAND_HISTORY), so a client
         # knows whether asking for a bigger `limit` can return anything more.
@@ -874,19 +983,7 @@ async def apply_action(table_id: str, payload: ActionRequest, request: Request) 
     except (OrchestratorError, IllegalActionError, KeyError) as exc:
         raise HTTPException(400, str(exc))
 
-    if hand.is_complete:
-        assert session.tournament is not None
-        # Capture both the finished hand's result AND the live Hand
-        # object itself BEFORE starting the next hand, which immediately
-        # overwrites hands_by_table["T1"] -- see the last_hand_result /
-        # last_completed_hand field comments on TableSession. Losing the
-        # live object (not just its result) is exactly what made
-        # /rabbit-hunt unreachable before (HANDOFF.md Bug 3).
-        session.last_hand_result = session.tournament.complete_hand(INTERNAL_TABLE_ID)
-        session.last_completed_hand = hand
-        _record_analytics_for_completed_hand(session, hand, session.last_hand_result)
-        _record_hand_history_entry(session, hand, session.last_hand_result)
-        _start_next_hand_if_needed(session)
+    _advance_table(session)
 
     await _broadcast_state(session)
     return _serialize_state(session, payload.player_id)
@@ -905,22 +1002,13 @@ async def rabbit_hunt(table_id: str, payload: RabbitHuntRequest, request: Reques
     if hand is None:
         raise HTTPException(400, "No hand to rabbit hunt on")
 
+    assert session.tournament is not None
     try:
-        river = hand.rabbit_hunt(payload.player_id)
+        # Takes the fee from the chips the player has now, which may already
+        # be in the next hand.
+        river = session.tournament.rabbit_hunt(hand, payload.player_id)
     except OrchestratorError as exc:
         raise HTTPException(400, str(exc))
-
-    # hand.rabbit_hunt() only updates its own (orphaned) HandResult --
-    # Tournament.stacks was already snapshotted by complete_hand() before
-    # this fee was paid, so without this line the fee would never
-    # actually leave the player's real, ongoing tournament bankroll (see
-    # HANDOFF.md Bug 4). Note this can only affect hands that haven't
-    # been dealt yet: the *next* hand may already be in progress (dealt
-    # the instant the rabbit-hunt-eligible hand completed) using the
-    # pre-fee stack, same as how a blind post can't retroactively change
-    # chips already committed to a hand already under way.
-    if session.tournament is not None:
-        session.tournament.stacks[payload.player_id] = hand.final_stacks()[payload.player_id]
 
     _record_rabbit_hunt_in_history(session, payload.player_id, river, hand.rabbit_hunts[payload.player_id])
 
@@ -957,8 +1045,10 @@ def submit_feedback(table_id: str, payload: FeedbackRequest, request: Request) -
     finished, so this is a per-table tally rather than a per-hand one.
     """
     session = _get_table(table_id)
-    _require_guest(payload.player_id, request)
-    session.analytics.record_feedback(payload.thumbs_up)
+    _require_seated(session, payload.player_id, request)
+    # One vote per seated player: voting again changes it.
+    session.analytics.record_feedback(payload.thumbs_up, replaces=session.votes.get(payload.player_id))
+    session.votes[payload.player_id] = payload.thumbs_up
     return {"thumbs_up": session.analytics.thumbs_up, "thumbs_down": session.analytics.thumbs_down}
 
 
@@ -995,7 +1085,7 @@ async def table_websocket(websocket: WebSocket, table_id: str, player_id: Option
         await websocket.send_json({"type": "error", "message": "Missing or wrong guest token for this player_id"})
         await websocket.close(code=4403)
         return
-    if len(session.connections) >= demo_limits.MAX_SOCKETS_PER_TABLE:
+    if not _has_socket_room(session, player_id):
         await websocket.send_json({"type": "error", "message": "This table has as many viewers as it can hold."})
         await websocket.close(code=4429)
         return
@@ -1004,27 +1094,53 @@ async def table_websocket(websocket: WebSocket, table_id: str, player_id: Option
     session.last_activity = time.time()
     await websocket.send_json({"type": "state", **_serialize_state(session, player_id)})
 
-    client = demo_limits.client_key(websocket.headers, websocket.client.host if websocket.client else None)
+    client = _client_of(websocket)
     try:
         while True:
-            msg = await websocket.receive_json()
+            frame = await websocket.receive()
+            if frame["type"] == "websocket.disconnect":
+                break
             session.last_activity = time.time()
             # WebSocket messages skip the HTTP middleware, so they share the
             # REST action bucket here: a script cannot flood a table this way.
             if RATE_LIMITER.check(client, "action") is not None:
                 await websocket.send_json({"type": "error", "message": "Too many messages. Please wait a moment."})
                 continue
-            if not isinstance(msg, dict):
+            msg = _parse_ws_message(frame.get("text"))
+            if msg is None:
                 await websocket.send_json({"type": "error", "message": "Messages must be JSON objects"})
                 continue
-            await _handle_ws_message(session, player_id, msg)
+            await _handle_ws_message(session, websocket, player_id, msg)
     except WebSocketDisconnect:
         pass
     finally:
         session.connections.pop(websocket, None)
 
 
-async def _handle_ws_message(session: TableSession, player_id: Optional[str], msg: dict) -> None:
+def _has_socket_room(session: TableSession, player_id: Optional[str]) -> bool:
+    """Seated players have their own allowance, so spectators cannot lock them out."""
+    viewers = list(session.connections.values())
+    if player_id in session.player_ids:
+        return viewers.count(player_id) < demo_limits.MAX_SOCKETS_PER_PLAYER
+    spectators = sum(1 for v in viewers if v not in session.player_ids)
+    return spectators < demo_limits.MAX_SPECTATOR_SOCKETS
+
+
+def _parse_ws_message(text: Optional[str]) -> Optional[dict]:
+    """The message as a JSON object, or None for anything else: a binary frame,
+    text that is not JSON, another JSON type, or one that is too long."""
+    if text is None or len(text) > demo_limits.MAX_WS_MESSAGE_CHARS:
+        return None
+    try:
+        msg = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    return msg if isinstance(msg, dict) else None
+
+
+async def _handle_ws_message(
+    session: TableSession, websocket: WebSocket, player_id: Optional[str], msg: dict
+) -> None:
     msg_type = msg.get("type")
     hand = _current_hand(session)
 
@@ -1034,35 +1150,32 @@ async def _handle_ws_message(session: TableSession, player_id: Optional[str], ms
                 raise OrchestratorError("Connect with ?player_id=... to take actions")
             if hand is None or hand.is_complete:
                 raise OrchestratorError("No betting decision is currently open")
-            action_type = ActionType[msg["action_type"]]
+            name = msg.get("action_type")
+            if not isinstance(name, str) or name not in ActionType.__members__:
+                raise OrchestratorError(f"Unknown action_type: {name!r}")
+            action_type = ActionType[name]
             try:
                 amount = int(msg.get("amount", 0))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 raise OrchestratorError("amount must be a whole number")
             hand.apply_action(player_id, action_type, amount)
-            if hand.is_complete:
-                assert session.tournament is not None
-                session.last_hand_result = session.tournament.complete_hand(INTERNAL_TABLE_ID)
-                session.last_completed_hand = hand
-                _record_analytics_for_completed_hand(session, hand, session.last_hand_result)
-                _record_hand_history_entry(session, hand, session.last_hand_result)
-                _start_next_hand_if_needed(session)
+            _advance_table(session)
         elif msg_type == "rabbit_hunt":
             if player_id is None:
                 raise OrchestratorError("Connect with ?player_id=... to rabbit hunt")
             completed_hand = session.last_completed_hand
             if completed_hand is None:
                 raise OrchestratorError("No hand to rabbit hunt on")
-            river = completed_hand.rabbit_hunt(player_id)
-            if session.tournament is not None:
-                session.tournament.stacks[player_id] = completed_hand.final_stacks()[player_id]
+            assert session.tournament is not None
+            river = session.tournament.rabbit_hunt(completed_hand, player_id)
             _record_rabbit_hunt_in_history(
                 session, player_id, river, completed_hand.rabbit_hunts[player_id]
             )
         else:
             raise OrchestratorError(f"Unknown message type: {msg_type!r}")
     except (OrchestratorError, IllegalActionError, KeyError) as exc:
-        await _send_to_player(session, player_id, {"type": "error", "message": str(exc)})
+        # Only to the connection that sent it: every spectator shares viewer None.
+        await websocket.send_json({"type": "error", "message": str(exc)})
         return
 
     await _broadcast_state(session)
@@ -1077,15 +1190,6 @@ async def _broadcast_state(session: TableSession) -> None:
             dead.append(ws)
     for ws in dead:
         session.connections.pop(ws, None)
-
-
-async def _send_to_player(session: TableSession, player_id: Optional[str], message: dict) -> None:
-    for ws, viewer in list(session.connections.items()):
-        if viewer == player_id:
-            try:
-                await ws.send_json(message)
-            except Exception:
-                pass
 
 
 # ---------------------------------------------------------------------------

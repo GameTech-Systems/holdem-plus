@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hold’em Plus Strategy Guide</title>
 <style>
-:root{--bg:#f3efe4;--panel:#fffcf4;--line:#d9d0ba;--text:#20231f;--mut:#666b60;--accent:#7d5f08;--fold:#ebe5d4;--foldt:#9b9684;
+:root{--bg:#f3efe4;--panel:#fffcf4;--line:#d9d0ba;--text:#20231f;--mut:#666b60;--accent:#7d5f08;--fold:#ebe5d4;--foldt:#67634f;--on-accent:#fff;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101a16;--panel:#16231d;--line:#27382f;--text:#ece7dd;--mut:#93a097;--accent:#d4af37;--fold:#14201a;--foldt:#4f6157}}
-:root[data-theme="dark"]{--bg:#101a16;--panel:#16231d;--line:#27382f;--text:#ece7dd;--mut:#93a097;--accent:#d4af37;--fold:#14201a;--foldt:#4f6157}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101a16;--panel:#16231d;--line:#27382f;--text:#ece7dd;--mut:#93a097;--accent:#d4af37;--fold:#14201a;--foldt:#84988c;--on-accent:#14171c}}
+:root[data-theme="dark"]{--bg:#101a16;--panel:#16231d;--line:#27382f;--text:#ece7dd;--mut:#93a097;--accent:#d4af37;--fold:#14201a;--foldt:#84988c;--on-accent:#14171c}
 *{box-sizing:border-box}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -32,7 +32,8 @@ td:first-child{font-weight:600;white-space:nowrap}
 ul{margin:.2rem 0;padding-left:1.1rem}li{margin:.3rem 0}
 .tabs{display:flex;gap:.4rem;margin-bottom:.9rem;flex-wrap:wrap}
 .tabs button{font:inherit;font-size:.88rem;font-weight:600;padding:.45rem .9rem;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
-.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#14171c}
+.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+a{color:var(--accent)}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .grid{display:grid;grid-template-columns:repeat(13,1fr);gap:2px;min-width:480px;max-width:640px;margin:0 auto}
 .c{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;border-radius:3px;color:#14171c}
@@ -87,7 +88,7 @@ select:disabled{opacity:.45}
 <tr><td>Showdown hand</td><td>Best 5 of 7 (21 combinations)</td><td>Best 5 of 8 (56 combinations)</td></tr>
 <tr><td>Betting rounds</td><td>4</td><td>4, and the plus card lands before flop betting</td></tr>
 <tr><td>Winning hands</td><td>One or two pair often wins</td><td>Flushes, straights and full houses win more often</td></tr>
-<tr><td>Rabbit Runner</td><td>None</td><td>Fold on the turn or river, then pay a small fee to see the river you missed (one small blind in the demo)</td></tr>
+<tr><td>Rabbit Runner</td><td>None</td><td>Fold on the turn, then pay a small fee to see the river you missed (one small blind in the demo)</td></tr>
 </table></div>
 <p class="note">Unchanged: hand rankings, the A-2-3-4-5 wheel, button and blinds (heads-up, the button posts the small blind), uncalled bets returned, side pots for short all-ins.</p>
 </section>
@@ -224,7 +225,7 @@ select:disabled{opacity:.45}
 <li><b>Position still matters most.</b> At a 10-player table with 20 big blinds, move in with 8% of hands under the gun, 26% from the cutoff, 32% on the button and 57% from the small blind. With 10 big blinds: 14%, 33%, 40% and 71%.</li>
 <li><b>Expect a call about two times in three at 10 big blinds.</b> From every seat, everyone behind folds only about a third of the time at 10 big blinds, and about 60 to 68% of the time at 20. Your hand has to hold up when called, which is why the ranges tighten so fast with players behind.</li>
 </ul>
-<p class="note">How this is worked out (<code>sim/fold_equity.c</code>, data in <code>fold-equity.json</code>): everyone has the same stack and everyone before you folded. You move all in or fold; each player behind calls all in or folds; then the cards come out with no more betting, so nothing after the flop needs modelling. Ranges are found by letting both sides keep answering each other’s average play (fictitious play, 60 rounds, 4,000 deals per hand per round) until they settle. Simplifications: a player who calls decides as if nobody after them will call too, and the cards of players who folded before you are not removed from the deck. Run in plain Hold’em mode, the same program gives the published heads-up answers to within about a point (small blind moves in with 57.5% of hands against 58.7% at 10 big blinds, and 40.0% against 40% at 20; the big blind calls with 37.3% against 37.6%). Chip values only: it does not include tournament pay jumps (ICM), which call for tighter play near the money.</p>
+<p class="note">How this is worked out (<code>sim/fold_equity.c</code>, data in <code>fold-equity.json</code>): everyone has the same stack and everyone before you folded. You move all in or fold; each player behind calls all in or folds; then the cards come out with no more betting, so nothing after the flop needs modelling. Ranges are found by letting both sides keep answering each other’s average play (fictitious play, 60 rounds, 4,000 deals per hand per round) until they settle. Simplifications: each player behind has one calling range, worked out as if everyone between you and them had folded (players after them are counted). The same range is used when someone has already called, so treat it as too loose for calling behind a caller. The cards of players who folded before you are not removed from the deck. Run in plain Hold’em mode, the same program gives the published heads-up answers to within about a point (small blind moves in with 57.5% of hands against 58.7% at 10 big blinds, and 40.0% against 40% at 20; the big blind calls with 37.3% against 37.6%). Chip values only: it does not include tournament pay jumps (ICM), which call for tighter play near the money.</p>
 </section>
 
 <section id="calc">
@@ -249,7 +250,7 @@ select:disabled{opacity:.45}
 <li><b>Charge the draws.</b> More outs and combo draws mean bigger bets on wet boards, and more semi-bluffs when you hold the draw.</li>
 <li><b>Watch the board.</b> Paired boards make full houses and quads more likely, and a flush or straight can be beaten by a hand you did not consider.</li>
 <li><b>Pot odds are unchanged.</b> The rule of 2 and 4 still estimates your equity; count the extra outs your plus card gives, but discount them. Some outs also improve an opponent, overlapping draws share cards, and with three hole cards you will often hold several draws at once.</li>
-<li><b>Rabbit Runner is information, not value.</b> It cannot change the hand you folded. Treat it as a paid extra for curiosity or learning. In tournaments the fee is cash or e-notes on DAS, never tournament chips.</li>
+<li><b>Rabbit Runner is information, not value.</b> It cannot change the hand you folded. Treat it as a paid extra for curiosity or learning. In a live tournament the fee is meant to be paid in cash, not tournament chips; the play-money demo has no cash, so there it comes out of your chips.</li>
 </ul>
 </section>
 
@@ -299,7 +300,7 @@ select:disabled{opacity:.45}
 <tr><td>Hole cards</td><td>Your private cards: two before the flop, three once the plus card arrives.</td></tr>
 <tr><td>Board</td><td>The five shared cards: the flop (three), the turn and the river.</td></tr>
 <tr><td>Best 5 of 8</td><td>At showdown you play the best five cards from your three hole cards and the five board cards, in any combination.</td></tr>
-<tr><td>Rabbit Runner</td><td>After folding on the turn or river, pay a small fee (one small blind in the demo) to see the river you would have seen. Also called a rabbit hunt.</td></tr>
+<tr><td>Rabbit Runner</td><td>After folding on the turn, pay a small fee (one small blind in the demo) to see the river you would have seen. Also called a rabbit hunt.</td></tr>
 <tr><td>Outs</td><td>Unseen cards that would improve your hand. The calculator above counts them exactly for the plus card.</td></tr>
 <tr><td>All-in equity</td><td>Your share of the pot if all cards are dealt with no more betting: how often you win, with ties split. The charts use it as raw strength, not profit.</td></tr>
 <tr><td>Fair share</td><td>The equity every hand would have if all were equal: 50% heads-up, 1 in N against N−1 opponents.</td></tr>

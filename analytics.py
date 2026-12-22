@@ -133,7 +133,12 @@ class AnalyticsLog:
     def record_hand(self, record: HandRecord) -> None:
         self.records.append(record)
 
-    def record_feedback(self, thumbs_up: bool) -> None:
+    def record_feedback(self, thumbs_up: bool, replaces: Optional[bool] = None) -> None:
+        """`replaces` is the same person's earlier vote, which this one takes the place of."""
+        if replaces is True:
+            self.thumbs_up -= 1
+        elif replaces is False:
+            self.thumbs_down -= 1
         if thumbs_up:
             self.thumbs_up += 1
         else:

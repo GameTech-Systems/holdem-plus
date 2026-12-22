@@ -140,8 +140,10 @@ def test_fold_out_ends_hand_immediately_and_awards_full_pot():
     hand.apply_action("p0", ActionType.FOLD)
     hand.apply_action("p1", ActionType.FOLD)
     assert hand.is_complete
-    assert sum(hand.result.payouts.values()) == 3  # sb(1) + bb(2), nothing else wagered
-    assert hand.result.payouts.get("p2") == 3
+    # sb(1) matched by 1 of the bb's 2; the other chip was never called
+    assert hand.result.payouts == {"p2": 2}
+    assert hand.result.refund == ("p2", 1)
+    assert hand.final_stacks() == {"p0": 1000, "p1": 999, "p2": 1001}
     assert hand.community_cards == []  # never got past preflop
 
 

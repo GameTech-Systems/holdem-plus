@@ -17,21 +17,31 @@ M=[
 ("side_pots.py","if pid not in folded_player_ids:","if True:","folded players stay eligible for pots"),
 ("side_pots.py","min_amt = min(remaining.values())","min_amt = max(remaining.values())","side-pot layers cut at the largest stack"),
 ("betting_state_machine.py","if increment < self.min_raise:","if increment < 0:","minimum raise not enforced"),
-("betting_state_machine.py","amount = min(to_call, player.stack)","amount = to_call","call can exceed the caller's stack"),
-("betting_state_machine.py","self.min_raise = increment\n            self.current_bet = player.committed_this_street\n            self._reset_others_acted_flag(except_player=player.player_id)","self.min_raise = increment\n            self.current_bet = player.committed_this_street","a raise does not reopen the betting"),
+("betting_state_machine.py","amount = min(amount, player.stack)","pass","more chips can go in than the stack holds"),
+("betting_state_machine.py","self._close_raising_for_those_who_acted(player.player_id)\n            self.current_bet = player.committed_this_street\n            self._reset_others_acted_flag(except_player=player.player_id)","self._close_raising_for_those_who_acted(player.player_id)\n            self.current_bet = player.committed_this_street","a raise does not reopen the betting"),
 ("orchestrator.py","self.burned_cards.append(self.deck.pop())","self.burned_cards.append(self.deck[-1])","burn does not remove the card from the deck"),
 ("tournament_balancing.py","BALANCE_THRESHOLD = 2","BALANCE_THRESHOLD = 3","tables may differ by two players"),
 ]
+# A planted bug and its restore can land in the same second with the same file size; cached bytecode would then keep
+# running the previous bug and every later mutation would look caught.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+def run(*extra):
+    try:
+        return subprocess.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider",*extra],cwd=DST,capture_output=True,text=True,timeout=300)
+    except subprocess.TimeoutExpired:
+        return None                      # the suite hung: the bug shows, but no test reports it
 shutil.rmtree(DST, ignore_errors=True)
 shutil.copytree(SRC, DST, ignore=shutil.ignore_patterns(".git","__pycache__","docs","tools",".claude"))
-base=subprocess.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider"],cwd=DST,capture_output=True,text=True,timeout=300)
+base=run()
 print("CONTROL (unmutated):", base.stdout.strip().splitlines()[-1]); assert base.returncode==0, "baseline must pass"
 caught=0
 for fn, old, new, desc in M:
     p=f"{DST}/{fn}"; orig=open(p).read(); assert orig.count(old)==1, (fn, old[:40], orig.count(old))
     open(p,"w").write(orig.replace(old,new))
-    r=subprocess.run([sys.executable,"-m","pytest","-q","-x","-p","no:cacheprovider"],cwd=DST,capture_output=True,text=True,timeout=300)
+    r=run("-x")
     open(p,"w").write(orig)
+    if r is None:
+        print(f"HUNG      {fn:28} {desc}", flush=True); continue
     tail=[l for l in r.stdout.splitlines() if l.startswith("FAILED")]
     status=("CAUGHT" if (r.returncode==1 and " failed" in r.stdout) else ("SURVIVED" if r.returncode==0 else "ERROR"))
     caught += status=="CAUGHT"

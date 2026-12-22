@@ -21,7 +21,7 @@ def one_case():
     t = c.post("/tables", json={"max_seats": 2, "starting_stack": 40}).json()["table_id"]
     for g in gs:
         c.post(f"/tables/{t}/join", json={"player_id": g["player_id"]}, headers=head(g))
-    c.post(f"/tables/{t}/start")
+    c.post(f"/tables/{t}/start", json={"player_id": gs[0]["player_id"]}, headers=head(gs[0]))
     s = api.TABLES[t]
     a = c.get(f"/tables/{t}/state").json()["hand"]["current_actor"]          # button and small blind; big blind next hand
     b = next(g["player_id"] for g in gs if g["player_id"] != a)
@@ -41,7 +41,7 @@ def play(stack):
     """A three-player table played through api.py's own hand-over steps, check or call every time. True if it froze."""
     s = api.TableSession("x", 3, stack, ["a", "b", "c"], "in_progress")
     s.tournament = api.Tournament.create(s.player_ids, stack, 3, blind_schedule=api.generate_default_schedule())
-    api._start_next_hand_if_needed(s)
+    api._advance_table(s)
     for _ in range(20000):
         if s.status == "complete":
             return False
@@ -50,21 +50,23 @@ def play(stack):
             return True
         a = default_bot_action(h, h.current_actor_id)
         h.apply_action(a.player_id, a.action_type, a.amount)
-        if h.is_complete:                        # exactly what the REST and WebSocket handlers do
-            s.tournament.complete_hand(api.INTERNAL_TABLE_ID)
-            api._start_next_hand_if_needed(s)
+        api._advance_table(s)                    # exactly what the REST and WebSocket handlers do
     return None
 
 
 if __name__ == "__main__":
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 100
     c, t, gs, head, st = one_case()
-    h = st["hand"]
-    print("one case over HTTP: status", st["status"], "| hand complete:", h["is_complete"], "| to act:", h["current_actor"],
-          "| stacks:", [p["stack"] for p in h["players"]], "| payouts waiting:", h["payouts"])
-    for g in gs:
-        r = c.post(f"/tables/{t}/actions", json={"player_id": g["player_id"], "action_type": "CHECK"}, headers=head(g))
-        print("  a player tries to act:", r.status_code, r.json().get("detail"))
+    h = st.get("hand")
+    actor = h["current_actor"] if h else None
+    print("one case over HTTP: status", st["status"], "| hand complete:", h and h["is_complete"], "| to act:", actor,
+          "| stacks:", h and [p["stack"] for p in h["players"]])
+    if actor:                                    # the short blind was settled and the next hand is waiting for this player
+        g = next(g for g in gs if g["player_id"] == actor)
+        r = c.post(f"/tables/{t}/actions", json={"player_id": actor, "action_type": "CALL"}, headers=head(g))
+        print("  that player calls:", r.status_code)
+    else:
+        print("  nobody left to act: the tournament finished" if st["status"] == "complete" else "  FROZEN")
     with multiprocessing.Pool(4) as pool:
         for stack in (10, 40):
             r = pool.map(play, [stack] * n, chunksize=5)

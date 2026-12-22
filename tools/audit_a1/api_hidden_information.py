@@ -7,13 +7,13 @@ import os, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 import sys, json; sys.path.insert(0, ROOT)
 import api
-from fastapi.testclient import TestClient
+from test_api import GuestClient   # sends each guest's token, as the browser does
 api.RATE_LIMITER.enabled=False
-c=TestClient(api.app)
+c=GuestClient(api.app)
 ids=[c.post("/guest",json={}).json()["player_id"] for _ in range(3)]
 t=c.post("/tables",json={"max_seats":6,"starting_stack":1000}).json()["table_id"]
 for i in ids: c.post(f"/tables/{t}/join",json={"player_id":i})
-c.post(f"/tables/{t}/start")
+c.post(f"/tables/{t}/start", json={"player_id": ids[0]})
 def st(): return c.get(f"/tables/{t}/state").json()
 def act(kind):
     s=st(); cur=s["hand"]["current_actor"]; legal=c.get(f"/tables/{t}/state",params={"player_id":cur}).json()["hand"]["legal_actions"]

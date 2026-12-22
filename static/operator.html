@@ -6,9 +6,9 @@
 <title>Hold’em Plus for poker rooms</title>
 <meta name="description" content="Hold'em Plus on one page: the rules, the dealing procedure, Rabbit Runner, what the math says, and links to the play-money demo and the Strategy Guide.">
 <style>
-:root{--bg:#f3efe4;--panel:#fffcf4;--line:#d9d0ba;--text:#20231f;--mut:#666b60;--accent:#7d5f08;--bar1:#9b9684;--bar2:#7d5f08;
+:root{--bg:#f3efe4;--panel:#fffcf4;--line:#d9d0ba;--text:#20231f;--mut:#666b60;--accent:#7d5f08;--on-accent:#fff;--bar1:#9b9684;--bar2:#7d5f08;
 padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root{--bg:#101a16;--panel:#16231d;--line:#27382f;--text:#ece7dd;--mut:#93a097;--accent:#d4af37;--bar1:#6d7a72;--bar2:#d4af37}}
+@media (prefers-color-scheme:dark){:root{--bg:#101a16;--panel:#16231d;--line:#27382f;--text:#ece7dd;--mut:#93a097;--accent:#d4af37;--on-accent:#14171c;--bar1:#6d7a72;--bar2:#d4af37}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
 .wrap{max-width:900px;margin:0 auto;padding:2rem 1.1rem 3rem}
@@ -39,7 +39,7 @@ td:first-child{font-weight:600;white-space:nowrap}
 .note{color:var(--mut);font-size:.85rem}
 .links{display:flex;flex-wrap:wrap;gap:.6rem}
 .links a{display:inline-block;padding:.55rem 1rem;border-radius:6px;border:1px solid var(--accent);color:var(--accent);font-weight:600;text-decoration:none}
-.links a.primary{background:var(--accent);color:#14171c}
+.links a.primary{background:var(--accent);color:var(--on-accent)}
 a{color:var(--accent)}
 a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 footer{color:var(--mut);font-size:.8rem;margin-top:1.4rem;max-width:70ch}
@@ -70,7 +70,8 @@ rooms deciding whether to try it.</p>
  <li>Turn, betting, river, betting, exactly as in Hold’em.</li>
  <li>At showdown each player makes the best five-card hand from their three hole cards and the five board cards
   (best five of eight). Any combination is allowed: zero, one, two or three hole cards.</li>
- <li>Hand rankings, ties, split pots and side pots work the same as in Hold’em.</li>
+ <li>Hand rankings, ties, split pots and side pots work the same as in Hold’em. A chip that cannot be split goes to
+  the first tied winner to the left of the button.</li>
 </ul>
 </section>
 
@@ -96,8 +97,8 @@ ten-handed table, out of 52.</p>
 
 <section id="rabbit">
 <h2>Rabbit Runner</h2>
-<p>A player who folds on the turn or the river may pay a small fee to see the river card the dealer has already set
-face down. It is information only: it never changes the result of the hand. In the demo the fee is one small blind.
+<p>A player who folds on the turn may pay a small fee to see the river card the dealer has already set
+face down. A river fold has nothing to buy: that card is already face up. It is information only: it never changes the result of the hand. In the demo the fee is one small blind.
 Because the river is dealt before the flop betting, the card shown is exactly the card that would have come.</p>
 </section>
 
