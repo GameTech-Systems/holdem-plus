@@ -479,7 +479,9 @@
   </section>
 </main>
 
-<script>
+<script type="module">
+import { createReveal } from "./reveal.js";
+
 const params = new URLSearchParams(window.location.search);
 const API_BASE = params.get("api") || (window.location.origin.startsWith("file")
     ? "http://localhost:8000" : window.location.origin);
@@ -861,83 +863,11 @@ function renderCardBack() {
   return div;
 }
 
-// ---------- Hand reveal sequence (POLISH_PLAN.md Phase 0.5c) ----------
-// Plays back, on the real felt, whatever this client didn't already
-// watch happen live for a just-finished hand -- see orchestrator.
-// RunoutStep and api._serialize_runout / _showdown_hand_descriptions
-// (both shipped last session -- see HANDOFF.md) for the backend half
-// this consumes. Two things can be new here, independently:
-//
-//   1. Runout steps this connection fast-forwarded past. The common
-//      case is an early all-in: Hand._progress() races through every
-//      remaining street inside one apply_action() call (see
-//      orchestrator.py's own module docstring), so the very next state
-//      push this client sees can already have a full board. last_hand.
-//      runout is the server's own step-by-step record of what happened
-//      along the way; unseenRunoutSteps() below works out exactly which
-//      of those steps this client's felt hasn't already shown live, so
-//      a normally-paced hand -- which saw every street as its own push,
-//      since even DEAL_FLOP+DEAL_THIRD_HOLE_CARD land together in a
-//      single push right after preflop betting closes, well before any
-//      all-in -- has nothing here to replay.
-//   2. The showdown beat itself: each revealed hand's description
-//      (hand_evaluator.describe_hand_rank, via last_hand.
-//      hand_descriptions) plus a winner highlight. This is new
-//      information on EVERY hand that reaches a real showdown, not just
-//      fast-forwarded ones -- an opponent's hole cards are never sent to
-//      this client before that point regardless of pacing (see
-//      api._serialize_state's show_cards redaction: it only ever
-//      unredacts hand.players[].hole_cards for the viewer's own seat or
-//      a hand already known complete, and per renderActions' own note
-//      below, this client never observes the live `hand` as complete in
-//      the first place). So this beat fires whenever last_hand.
-//      revealed_hands is non-empty, independent of whether there were
-//      any unseen runout steps to replay first.
-//
-// A hand that ends by fold has neither (empty runout past the fold
-// point, empty revealed_hands -- see orchestrator.Hand._finalize), so
-// none of this ever fires for it; the existing last-hand banner already
-// covers that case on its own, same as before this session.
+// ---------- Hand reveal sequence ----------
+// Plays back, on the felt, whatever this client did not watch happen live in a hand that just finished.
+// reveal.js decides when, in what order and how fast; these functions draw.
 
-let liveCommunityCount = 0;      // community cards this client has actually watched land on the felt, for whichever hand is currently `state.hand`
-let revealedHandNumber = null;   // last_hand.hand_number this client has already resolved (played back, or found nothing to play) -- last_hand itself stays non-null on every subsequent poll, so without this we'd replay the same reveal on every single one
-let revealChainActive = false;   // true for the duration of a runRevealSequence() call
-let feltHandNumber = null;       // which hand (the server's hand_number) the seats on the felt belong to
-let feltTable = null;            // which table of the game they are (a game can have several)
-let revealedTable = null;        // the table revealedHandNumber was played at
 let severalTables = false;
-let revealSkipRequested = false;
-let pendingRevealResolve = null; // the resolve() of whichever revealSleep() is currently pending, if any -- lets the Skip button cut a wait that's already in flight short, not just suppress future ones
-let latestReceivedState = null;  // always the most recent state received, even mid-reveal, so settling in at the end of a reveal never renders something stale
-
-function unseenRunoutSteps(runout, seenCommunityCount) {
-  // The first step this client hasn't effectively already seen live.
-  // Community-card length alone isn't quite enough to find it: DEAL_FLOP
-  // and DEAL_THIRD_HOLE_CARD both leave community_cards at the same
-  // length (the 3rd hole card is a HOLE card, not a board card -- see
-  // orchestrator.RUNOUT_STREETS), so an early-all-in's hole-card reveal
-  // can land on a step whose board count didn't change from the step
-  // before it. Checking revealed_hole_cards too catches that; everything
-  // from the first matching step onward counts as unseen by
-  // construction, since both fields only ever grow across the sequence
-  // -- nothing later can be "more seen" than something earlier.
-  const idx = runout.findIndex((step) =>
-    step.community_cards.length > seenCommunityCount ||
-    Object.keys(step.revealed_hole_cards || {}).length > 0
-  );
-  return idx === -1 ? [] : runout.slice(idx);
-}
-
-function revealSleep(ms) {
-  if (revealSkipRequested) return Promise.resolve();
-  return new Promise((resolve) => {
-    pendingRevealResolve = resolve;
-    setTimeout(() => {
-      if (pendingRevealResolve === resolve) pendingRevealResolve = null;
-      resolve();
-    }, ms);
-  });
-}
 
 function findSeatEl(playerId) {
   return Array.from(document.querySelectorAll("#seats .seat")).find(
@@ -945,22 +875,7 @@ function findSeatEl(playerId) {
   ) || null;
 }
 
-function applyRevealedHoleCards(holeCardsByPid) {
-  Object.entries(holeCardsByPid).forEach(([pid, cards]) => {
-    const seat = findSeatEl(pid);
-    const cardsEl = seat && seat.querySelector(".cards");
-    if (!cardsEl) return; // shouldn't happen -- render() only starts a reveal once the felt already has seats on it (see the seatsAlreadyOnFelt guard below)
-    cardsEl.innerHTML = "";
-    cards.forEach((c) => {
-      const cardEl = renderCard(c);
-      cardEl.classList.add("reveal-in");
-      cardsEl.appendChild(cardEl);
-    });
-  });
-}
-
-function applyRevealedCommunityCards(cards) {
-  const el = document.getElementById("community-cards");
+function dealCards(el, cards) {
   el.innerHTML = "";
   cards.forEach((c) => {
     const cardEl = renderCard(c);
@@ -969,173 +884,94 @@ function applyRevealedCommunityCards(cards) {
   });
 }
 
-function applyShowdownBeat(lastHand) {
-  applyRevealedCommunityCards(lastHand.community_cards);
-  const winners = new Set(
-    Object.entries(lastHand.payouts || {})
-      .filter(([, amount]) => amount > 0)
-      .map(([pid]) => pid)
-  );
-  Object.entries(lastHand.revealed_hands || {}).forEach(([pid, cards]) => {
-    const seat = findSeatEl(pid);
-    if (!seat) return;
-    const cardsEl = seat.querySelector(".cards");
-    if (cardsEl) {
-      cardsEl.innerHTML = "";
-      cards.forEach((c) => {
-        const cardEl = renderCard(c);
-        cardEl.classList.add("reveal-in");
-        cardsEl.appendChild(cardEl);
+const reveal = createReveal({
+  loadHands: async (table, limit) =>
+    (await api(`/tables/${tableId}/hands?limit=${limit}&table=${encodeURIComponent(table)}`)).hands,
+  settle: (state) => render(state),
+  view: {
+    hasSeats: () => document.getElementById("seats").children.length > 0,
+    seatedPlayers: (state) => state.seated_players || [],
+
+    drawSeats(players) {
+      document.getElementById("community-cards").innerHTML = "";
+      renderSeats({ players });
+    },
+
+    begin(hand) {
+      const actionsEl = document.getElementById("actions");
+      actionsEl.innerHTML = "";
+      const skipBtn = document.createElement("button");
+      skipBtn.className = "secondary";
+      skipBtn.textContent = "Skip";
+      skipBtn.onclick = () => reveal.skip();
+      actionsEl.appendChild(skipBtn);
+      document.getElementById("turn-hint").textContent = "Showing how that hand played out\u2026";
+      document.getElementById("pot-line").textContent =
+        `Hand #${hand.hand_number || ""} \u2014 here's how it played out`;
+
+      // The felt still shows the last live moment before the final action,
+      // so the last player to act keeps the "to act" highlight and their
+      // pre-call bet. Clear both: the hand is over and the bets are in the pot.
+      // The stack line is stale the same way (the last caller's chips are
+      // still shown in front of them), so show each stack as it stood once the
+      // betting was over, before the pots are paid.
+      const stacksBefore = hand.stacks_before_payout || {};
+      document.querySelectorAll("#seats .seat").forEach((seat) => {
+        seat.classList.remove("active");
+        seat.querySelectorAll(".bet").forEach((b) => b.remove());
+        const before = stacksBefore[seat.dataset.playerId];
+        const stackEl = seat.querySelector(".stack");
+        if (stackEl && before !== undefined) stackEl.textContent = `Stack: ${before}`;
+        else if (stackEl && !hand.stacks_before_payout) stackEl.remove(); // a history entry: don't show a stale stack
       });
-    }
-    let descEl = seat.querySelector(".showdown-desc");
-    if (!descEl) {
-      descEl = document.createElement("div");
-      descEl.className = "showdown-desc";
-      seat.appendChild(descEl);
-    }
-    descEl.textContent = (lastHand.hand_descriptions || {})[pid] || "";
-    const isWinner = winners.has(pid);
-    seat.classList.toggle("showdown-winner", isWinner);
-    if (isWinner) {
-      const nameEl = seat.querySelector(".name");
-      if (nameEl && !nameEl.querySelector(".badge.win")) {
-        const badge = document.createElement("span");
-        badge.className = "badge win";
-        badge.textContent = "wins";
-        nameEl.appendChild(badge);
-      }
-    }
-  });
-}
+    },
 
-async function runRevealSequence(lastHand, steps, hasShowdown) {
-  revealChainActive = true;
-  revealSkipRequested = false;
-  await playReveal(lastHand, steps, hasShowdown, liveCommunityCount);
-  finishReveal();
-}
-
-// A hand can be over as it is dealt (a blind puts a player all in), so one
-// state push can arrive with two or more hands finished since the last one.
-// Play them in order from the hand history: the one on the felt over its own
-// seats, any that never reached the felt over seats drawn for it.
-async function replayMissedHands(lastHand, firstNumber) {
-  revealChainActive = true;
-  revealSkipRequested = false;
-  let hands = [];
-  try {
-    const count = Math.min(5, lastHand.hand_number - firstNumber + 1);
-    const table = encodeURIComponent(lastHand.table);
-    const data = await api(`/tables/${tableId}/hands?limit=${count}&table=${table}`);
-    hands = data.hands
-      .filter((h) => h.hand_number >= firstNumber && h.hand_number <= lastHand.hand_number)
-      .reverse(); // the API lists newest first
-  } catch (e) { log("Error: couldn't load the finished hands: " + e.message); }
-
-  for (const entry of hands) {
-    const isLatest = entry.hand_number === lastHand.hand_number;
-    const finished = isLatest ? lastHand : entry; // only last_hand carries stacks_before_payout
-    const onFelt = entry.hand_number === feltHandNumber;
-    const seen = onFelt ? liveCommunityCount : 0;
-    const steps = unseenRunoutSteps(finished.runout || [], seen);
-    const hasShowdown = Object.keys(finished.revealed_hands || {}).length > 0;
-    if (!isLatest) log(`Hand #${entry.hand_number} complete: ${winnersText(entry) || "no payout"}`);
-    if (steps.length === 0 && !hasShowdown) continue; // ended by a fold
-    if (!onFelt) drawPastHand(finished, entry.hand_number);
-    await playReveal({ ...finished, hand_number: entry.hand_number }, steps, hasShowdown, seen);
-  }
-  finishReveal();
-}
-
-function drawPastHand(finished, handNumber) {
-  const folded = new Set(finished.folded_players || []);
-  const dealt = new Set([...Object.keys(finished.revealed_hands || {}), ...folded]);
-  const seated = (latestReceivedState.seated_players || []).filter((pid) => dealt.has(pid));
-  document.getElementById("community-cards").innerHTML = "";
-  renderSeats({
-    players: seated.map((pid) => ({ player_id: pid, hole_card_count: 2, folded: folded.has(pid) })),
-  });
-  feltHandNumber = handNumber;
-  feltTable = finished.table;
-}
-
-function finishReveal() {
-  revealChainActive = false;
-  // Re-dispatch on whatever's most recently arrived rather than
-  // re-rendering the state this sequence was originally started from --
-  // another hand can in principle have already finished while this one
-  // was still playing out (e.g. very fast blind-forced all-ins back to
-  // back), and latestReceivedState is the only copy that could reflect
-  // that. render() itself is the right re-entry point rather than
-  // calling renderLastHandBanner/renderLiveState directly here, since it
-  // re-checks revealedHandNumber and will correctly kick off another
-  // reveal if latestReceivedState.last_hand has already moved on again.
-  render(latestReceivedState);
-}
-
-async function playReveal(lastHand, steps, hasShowdown, seenCommunityCount) {
-  const actionsEl = document.getElementById("actions");
-  actionsEl.innerHTML = "";
-  const skipBtn = document.createElement("button");
-  skipBtn.className = "secondary";
-  skipBtn.textContent = "Skip";
-  skipBtn.onclick = () => {
-    revealSkipRequested = true;
-    if (pendingRevealResolve) {
-      const resolve = pendingRevealResolve;
-      pendingRevealResolve = null;
-      resolve();
-    }
-  };
-  actionsEl.appendChild(skipBtn);
-  document.getElementById("turn-hint").textContent = "Showing how that hand played out\u2026";
-  document.getElementById("pot-line").textContent =
-    `Hand #${lastHand.hand_number || ""} \u2014 here's how it played out`;
-
-  // The felt still shows the last live moment before the final action,
-  // so the last player to act keeps the "to act" highlight and their
-  // pre-call bet. Clear both: the hand is over and the bets are in the pot.
-  // The stack line is stale the same way (the last caller's chips are
-  // still shown in front of them), so show each stack as it stood once the
-  // betting was over, before the pots are paid.
-  const stacksBefore = lastHand.stacks_before_payout || {};
-  document.querySelectorAll("#seats .seat").forEach((seat) => {
-    seat.classList.remove("active");
-    seat.querySelectorAll(".bet").forEach((b) => b.remove());
-    const before = stacksBefore[seat.dataset.playerId];
-    const stackEl = seat.querySelector(".stack");
-    if (stackEl && before !== undefined) stackEl.textContent = `Stack: ${before}`;
-    else if (stackEl && !lastHand.stacks_before_payout) stackEl.remove(); // a history entry: don't show a stale stack
-  });
-
-  let shownCommunityCount = seenCommunityCount;
-  let shownHoleCardCounts = {};
-
-  for (const step of steps) {
-    const revealedHere = step.revealed_hole_cards || {};
-    const holeCardsChanged = Object.entries(revealedHere).some(
-      ([pid, cards]) => (shownHoleCardCounts[pid] || 0) !== cards.length
-    );
-    if (holeCardsChanged) {
-      applyRevealedHoleCards(revealedHere);
-      Object.entries(revealedHere).forEach(([pid, cards]) => {
-        shownHoleCardCounts[pid] = cards.length;
+    showHoleCards(holeCardsByPid) {
+      Object.entries(holeCardsByPid).forEach(([pid, cards]) => {
+        const cardsEl = findSeatEl(pid)?.querySelector(".cards");
+        if (cardsEl) dealCards(cardsEl, cards);
       });
-      await revealSleep(1400);
-    }
-    if (step.community_cards.length > shownCommunityCount) {
-      applyRevealedCommunityCards(step.community_cards);
-      shownCommunityCount = step.community_cards.length;
-      await revealSleep(1400);
-    }
-  }
+    },
 
-  if (hasShowdown) {
-    applyShowdownBeat(lastHand);
-    await revealSleep(2400);
-  }
-}
+    showBoard(cards) {
+      dealCards(document.getElementById("community-cards"), cards);
+    },
+
+    showShowdown(hand, winnerIds) {
+      dealCards(document.getElementById("community-cards"), hand.community_cards);
+      Object.entries(hand.revealed_hands || {}).forEach(([pid, cards]) => {
+        const seat = findSeatEl(pid);
+        if (!seat) return;
+        const cardsEl = seat.querySelector(".cards");
+        if (cardsEl) dealCards(cardsEl, cards);
+        let descEl = seat.querySelector(".showdown-desc");
+        if (!descEl) {
+          descEl = document.createElement("div");
+          descEl.className = "showdown-desc";
+          seat.appendChild(descEl);
+        }
+        descEl.textContent = (hand.hand_descriptions || {})[pid] || "";
+        const isWinner = winnerIds.includes(pid);
+        seat.classList.toggle("showdown-winner", isWinner);
+        const nameEl = seat.querySelector(".name");
+        if (isWinner && nameEl && !nameEl.querySelector(".badge.win")) {
+          const badge = document.createElement("span");
+          badge.className = "badge win";
+          badge.textContent = "wins";
+          nameEl.appendChild(badge);
+        }
+      });
+    },
+
+    earlierHand(entry) {
+      log(`Hand #${entry.hand_number} complete: ${winnersText(entry) || "no payout"}`);
+    },
+
+    error(message) {
+      log("Error: " + message);
+    },
+  },
+});
 
 let lastShownHandKey = null;
 
@@ -1143,50 +979,10 @@ function render(state) {
   if (state && state.display_names) displayNames = { ...displayNames, ...state.display_names };
   updateHandHistoryCount(state);
   if (state) severalTables = state.table_size < state.max_seats && state.seated_players.length > state.table_size;
-  latestReceivedState = state;
-  if (revealChainActive) return; // a reveal is already playing out; it re-dispatches on the freshest state once it finishes (see runRevealSequence above)
+  window.latestReceivedState = state; // read by tools/browser_pass.js and the client tests
+  if (reveal.offer(state)) return; // a replay has the felt; it draws the newest state when it ends
 
-  const lastHand = state.last_hand;
-  if (lastHand && lastHand.hand_number !== revealedHandNumber) {
-    // Hand numbers at one table go up but are not consecutive when there are
-    // several tables, so the server says which hand came before this one.
-    const sameTable = revealedHandNumber === null || revealedTable === lastHand.table;
-    const seen = revealedHandNumber || 0;
-    const missed = sameTable && (lastHand.previous_hand_number || 0) > seen;
-    const firstNew = missed ? seen + 1 : lastHand.hand_number;
-    revealedHandNumber = lastHand.hand_number;
-    revealedTable = lastHand.table;
-    // A hand from a table whose seats are not on screen (this player has just
-    // been moved) is not replayed over someone else's seats.
-    const seatsAlreadyOnFelt = document.getElementById("seats").children.length > 0
-      && (feltTable === null || lastHand.table === feltTable);
-    if (seatsAlreadyOnFelt && (lastHand.hand_number !== feltHandNumber || missed)) {
-      replayMissedHands(lastHand, firstNew);
-      return;
-    }
-    if (seatsAlreadyOnFelt) {
-      const steps = unseenRunoutSteps(lastHand.runout || [], liveCommunityCount);
-      const hasShowdown = Object.keys(lastHand.revealed_hands || {}).length > 0;
-      if (steps.length > 0 || hasShowdown) {
-        runRevealSequence(lastHand, steps, hasShowdown);
-        return;
-      }
-      // else: the hand ended by fold -- empty runout past the fold
-      // point, empty revealed_hands, nothing to replay. Fall through to
-      // the plain render below, same as always.
-    }
-    // else: this is this client's first-ever render, and last_hand
-    // already refers to a hand that finished before it connected -- a
-    // fresh page load or a reconnect that missed the whole thing. With
-    // no seats on the felt yet there's no live picture to animate on
-    // top of, so there's nothing to replay against; just catch up to
-    // the plain summary instead of reconstructing a reveal for history
-    // nobody here watched happen. (The seats that get rendered a few
-    // lines below, for whatever hand is live now, are what a *later*
-    // hand's reveal -- if there is one -- will animate on top of.)
-  }
-
-  renderLastHandBanner(lastHand);
+  renderLastHandBanner(state.last_hand);
   renderLiveState(state);
 }
 
@@ -1225,9 +1021,7 @@ function renderLiveState(state) {
     document.getElementById("seats").innerHTML = "";
     const actionsEl = document.getElementById("actions");
     actionsEl.innerHTML = "";
-    liveCommunityCount = 0;
-    feltHandNumber = null;
-    feltTable = null;
+    reveal.feltCleared();
     const hint = document.getElementById("turn-hint");
     if (state.status === "complete") {
       const champ = Object.entries(state.places || {})
@@ -1244,7 +1038,6 @@ function renderLiveState(state) {
   }
 
   (hand.community_cards || []).forEach((c) => communityEl.appendChild(renderCard(c)));
-  liveCommunityCount = (hand.community_cards || []).length;
 
   if (hand.is_complete) {
     document.getElementById("pot-line").textContent = `Hand complete. Pot: ${hand.pot_total}`;
@@ -1252,8 +1045,11 @@ function renderLiveState(state) {
     document.getElementById("pot-line").textContent = `Blinds ${hand.small_blind}/${hand.big_blind} · Pot: ${hand.pot_total}`;
   }
 
-  feltHandNumber = hand.hand_number;
-  feltTable = state.viewing_table;
+  reveal.liveHandShown({
+    handNumber: hand.hand_number,
+    table: state.viewing_table,
+    communityCount: (hand.community_cards || []).length,
+  });
   renderSeats(hand);
   renderActions(hand);
 }
@@ -1517,7 +1313,7 @@ function renderSeats(hand) {
       (p.player_id === playerId ? " you" : "") +
       (p.player_id === hand.current_actor ? " active" : "") +
       (p.folded ? " folded" : "");
-    // Lookup hook for the hand reveal sequence (see below): it mutates
+    // Lookup hook for the hand reveal sequence (see above): it mutates
     // these same seat elements in place (swapping card-backs for
     // revealed cards, adding a description) rather than re-rendering
     // the whole seats list, since by the time there's something to
