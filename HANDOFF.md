@@ -7,26 +7,21 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the new table client, the rest of the screens (ledger S26, pull request #13)
+## 0. Latest session (2026-12-22): the new table client matches the old one in the automated checks (ledger S27)
 
-Third session of the Preact rewrite. **`/app/next/` now has hand history, the scripted demo, a create control and
-table switcher for games over several tables, and a reload or new tab can take its seat back.** `/app/` is untouched.
-New in `static/next/`: `panels.js` (demo and history markup), `demo.js` (the demo's pacing) and `seats.js` (saved
-seats); the last two have no DOM.
+`tools/browser_pass.js` takes the client's path as a third argument, and `next.browser.test.js` takes `CLIENT_PATH`;
+`bash sim/run_checks.sh client` runs the browser tests against both clients. Against `/app/`, the five tests of
+screens it does not have (saved seats, several tables) are skipped.
 
-**Seats.** The player id and token are now kept in the browser. A reload goes straight back to the tab's own seat
-(`sessionStorage`). A new tab is not seated by itself, so two tabs can still be two players: it lists the saved seats
-(`localStorage`, at most 10) with "Take your seat back" and "Forget". A seat is only sent to the server that issued
-it, so a link with another `?api=` gets no token. Seats whose table is gone or finished are dropped. Anyone using the
-same browser can take a saved seat. Checking the list reads each table, which restarts its 2-hour idle timer.
+**Found and fixed.** Behavior matched. A comparison of the two stylesheets and of screenshots found styles the new
+client had not carried over (hand history's arrow, the demo's line animation and spacing) and two it had added by
+accident (a gold border on the demo panel, a gap under "Watch the demo"). The browser pass's Strategy Guide view
+check had been passing without looking at a single chart: it still asked for the old table-size menu, not the slider.
 
-**Several tables.** The switcher shows any table. There is no action clock, so while another table is up the page
-asks for its own table's state every 2 seconds and goes back there when it is this player's turn.
-
-**Verified.** 367 tests, 26 unit tests, the 7 replay tests against both clients, and 7 new browser tests of these
-screens against a real server (`tools/client_tests/next.browser.test.js`). Screens were also looked at, at laptop and
-phone widths, in headless Chromium. **No person has clicked through `/app/next/`**, and the owner's click-through of
-`/app/` (ledger S2) is still open.
+**Verified.** 367 tests; `run_checks.sh client` (26 unit tests, 7 replay tests on each client, screen tests 2 of 2 on
+the old and 7 of 7 on the new); the browser pass on both clients, no failures and no console errors. All in headless
+Chromium against a local server. **S27 is not done: the owner's click-through of `/app/next/` on a real phone and
+laptop is open**, with the checklist at the end of `docs/BROWSER_PASS_2026-12.md`.
 
 Earlier sessions are in git history (`git show e6673f2:HANDOFF.md`) and the audit records in `docs/`.
 
@@ -34,9 +29,8 @@ Earlier sessions are in git history (`git show e6673f2:HANDOFF.md`) and the audi
 
 ## 1. Do these next, in order
 
-1. The new client, one session each: (c) parity: `tools/browser_pass.js` against both (it needs a path argument, and
-   its `href="strategy.html"` selector does not match the new page's `../strategy.html`; element ids and classes
-   match the old page's), then the owner's click-through; (d) make it `/app/` (the `../` links and the `../reveal.js` import change with it), keep the old one
+1. The new client: the owner's click-through of `/app/next/` (checklist in `docs/BROWSER_PASS_2026-12.md`), then, in
+   its own session, make it `/app/` (the `../` links and the `../reveal.js` import change with it), keep the old one
    at `/app/legacy/` for one release, then delete it.
 2. Owner's click-through of the deployed site on a real phone and laptop (ledger S2), using
    `docs/BROWSER_PASS_2026-12.md` as the checklist. Then audit round A5, a human expert review (ledger S23).
