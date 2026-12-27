@@ -7,7 +7,7 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-27): one file for the look, `static/tokens.css` (ledger S29)
+## 0. Latest session (2026-12-27): one file for the look, `static/tokens.css` (ledger S29, pull request #17)
 
 Colours, text sizes, spacing steps and touch sizes of the table client, stats page, Strategy Guide and operator page
 now have names in `static/tokens.css`, which each page loads first. **Nothing looks different; that was the point.**
@@ -24,7 +24,7 @@ The new look (S30) changes values there and waits for its approval. How the file
 
 **Verified.** 378 tests; `run_checks.sh client` and `sim`; the browser pass, no failures. Every CSS rule of the four pages, with the names replaced by
 their values, equals the old one in light and dark. 291 screenshots at 390, 768 and 1100 pixels match the old
-version's, apart from capture noise that the old version also shows against itself. Before and after:
+version's, apart from capture noise (checked by repeating those shots on both versions). Before and after:
 `docs/shared-styles-2026-12/`. All in headless Chromium against a local server; **nobody has clicked through it.**
 
 **Seen, not changed.** Printing the operator page from a device in dark mode, with background printing on, gives
