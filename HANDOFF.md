@@ -7,21 +7,32 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-22): the new client is `/app/` (ledger S28, pull request #16)
+## 0. Latest session (2026-12-27): one file for the look, `static/tokens.css` (ledger S29)
 
-The Preact client moved from `static/next/` to `static/` and is served at `/app/`. The previous client is
-`static/legacy/index.html`, at `/app/legacy/`, **for one release; delete it after that** (with its half of
-`run_checks.sh client`, the `/app/legacy` route and the `currentOnly` skips). `/app/next/` redirects to `/app/`.
-The old client no longer opens a second WebSocket when the player presses Start.
+Colours, text sizes, spacing steps and touch sizes of the table client, stats page, Strategy Guide and operator page
+now have names in `static/tokens.css`, which each page loads first. **Nothing looks different; that was the point.**
+The new look (S30) changes values there and waits for its approval. How the file works:
 
-**Verified.** 368 tests; `run_checks.sh client` (26 unit tests, 7 replay tests on each client, screen tests 8 of 8
-on the current one and 3 of 8 on the old, the other 5 being screens it does not have); the browser pass on both, no
-failures. The links of the table pages, Strategy Guide, operator and stats pages answer 200. All in headless
-Chromium against a local server. **Nobody has clicked through the deployed site since the move.**
+- Names mean the same on every page. A page's own values sit in its block at the end, picked by
+  `<html data-page="guide | operator | stats">`; the table uses the defaults.
+- `--touch-min` is `auto` (no minimum), already applied to every button, field and menu.
+- Nearly equal sizes (0.87rem, 0.88rem) were kept apart on purpose. Merge them when the look changes.
+- One-off nudges (0.15rem, 0.35rem) and the sizes of the playing cards are still written in the rules.
+- `test_styles.py` fails on a colour or text size written anywhere else, and on a name that is missing or unused.
+- The guide's `data-theme` override went: nothing set it. Light or dark follows the device, as before.
+- `static/legacy/` keeps its own styles.
 
-**Outside review** (second round in `docs/AUDIT_2026-12_S5.md`): one small fix in `app.js`. It covered only
-`app.js`, `seats.js` and `demo.js`; the rest of the new client and the server changes got no answer from any
-free model and are still to be reviewed.
+**Verified.** 378 tests; `run_checks.sh client` and `sim`; the browser pass, no failures. Every CSS rule of the four pages, with the names replaced by
+their values, equals the old one in light and dark. 291 screenshots at 390, 768 and 1100 pixels match the old
+version's, apart from capture noise that the old version also shows against itself. Before and after:
+`docs/shared-styles-2026-12/`. All in headless Chromium against a local server; **nobody has clicked through it.**
+
+**Seen, not changed.** Printing the operator page from a device in dark mode, with background printing on, gives
+black text on dark green. It did so before.
+
+The session before (S28, pull request #16) made the Preact client `/app/` and kept the old one at `/app/legacy/`
+**for one release; delete it after that** (with its half of `run_checks.sh client`, the `/app/legacy` route and the
+`currentOnly` skips). Outside review of that client covered only `app.js`, `seats.js` and `demo.js`.
 
 Earlier sessions are in git history (`git show f21e318:HANDOFF.md`) and the audit records in `docs/`.
 

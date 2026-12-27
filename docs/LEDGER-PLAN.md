@@ -41,3 +41,7 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [x] S21 Audit round A3: Claude Code pass over the A1 verdicts and A2 fixes (Opus · high)
 - [x] S22 Audit round A4: fix what A3 found, the frozen table first (Sonnet · high)
 - [ ] S23 Audit round A5: human expert review (owner)
+
+## Phase 6 · New look
+- [x] S29 One shared set of colours, sizes and spacing, with no visible change (Opus · high)
+- [ ] S30 New look: table, Strategy Guide, operator and stats pages; waits for the look to be approved (Opus · xhigh)
