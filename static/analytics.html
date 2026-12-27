@@ -1,35 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-page="stats">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Hold'em Plus: table stats</title>
+<link rel="stylesheet" href="tokens.css">
 <style>
-  :root {
-    --bg: #14171C; --accent: #C9A227; --text: #ECE7DD; --muted: #8B9099;
-    --panel: #1C2027; --panel-border: #2A2F38;
-    --s-table: #C9A227; --s-plus: #6FA287; --s-holdem: #7A8AA6;
-  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 2rem 1.2rem 3rem; }
-  h1 { font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif; font-weight: 500; font-size: 1.9rem; margin: 0 0 .3rem; }
-  h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: var(--size-body)/1.5 var(--font-body); }
+  main { max-width: 860px; margin: 0 auto; padding: var(--space-13) var(--space-11) var(--space-14); }
+  h1 { font-family: var(--font-title); font-weight: 500; font-size: var(--size-title); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--size-heading); margin: 0 0 var(--space-5); }
   a { color: var(--accent); }
   .lede, .note { color: var(--muted); }
-  .note { font-size: .85rem; margin: .5rem 0 0; }
-  .panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; padding: 1.1rem 1.2rem; margin-top: 1rem; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .7rem; }
-  .tile { border: 1px solid var(--panel-border); border-radius: 8px; padding: .7rem .8rem; }
-  .tile b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
-  .tile span { color: var(--muted); font-size: .82rem; }
-  .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .82rem; color: var(--muted); margin-bottom: .7rem; }
+  .note { font-size: var(--size-note); margin: var(--space-4) 0 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: var(--panel-pad); margin-top: var(--space-9); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-6); }
+  .tile { border: 1px solid var(--line); border-radius: var(--radius-box); padding: var(--space-6) var(--space-7); }
+  .tile b { display: block; font-size: var(--size-figure); font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: var(--size-legend); }
+  .legend { display: flex; gap: var(--space-9); flex-wrap: wrap; font-size: var(--size-legend); color: var(--muted); margin-bottom: var(--space-6); }
   .legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; }
-  .cat { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .2rem .7rem; align-items: center; padding: .35rem 0; border-top: 1px solid var(--panel-border); }
+  .cat { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: var(--space-1) var(--space-6); align-items: center; padding: .35rem 0; border-top: 1px solid var(--line); }
   .cat:first-of-type { border-top: 0; }
-  .cat-name { font-size: .88rem; }
+  .cat-name { font-size: var(--size-table); }
   .bars { display: grid; gap: 3px; }
-  .bar { display: grid; grid-template-columns: minmax(0, 1fr) 3.4rem; gap: .5rem; align-items: center; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar { display: grid; grid-template-columns: minmax(0, 1fr) 3.4rem; gap: var(--space-4); align-items: center; font-size: var(--size-caption); color: var(--muted); font-variant-numeric: tabular-nums; }
   .bar div { height: .7rem; border-radius: 2px; min-width: 1px; }
   .bar span { text-align: right; }
   .empty { color: var(--muted); }

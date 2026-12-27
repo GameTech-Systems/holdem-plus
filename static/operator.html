@@ -1,49 +1,48 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-page="operator">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hold’em Plus for poker rooms</title>
 <meta name="description" content="Hold'em Plus on one page: the rules, the dealing procedure, Rabbit Runner, what the math says, and links to the play-money demo and the Strategy Guide.">
+<link rel="stylesheet" href="tokens.css">
 <style>
-:root{--bg:#f3efe4;--panel:#fffcf4;--line:#d9d0ba;--text:#20231f;--mut:#666b60;--accent:#7d5f08;--on-accent:#fff;--bar1:#9b9684;--bar2:#7d5f08;
-padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root{--bg:#101a16;--panel:#16231d;--line:#27382f;--text:#ece7dd;--mut:#93a097;--accent:#d4af37;--on-accent:#14171c;--bar1:#6d7a72;--bar2:#d4af37}}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-.wrap{max-width:900px;margin:0 auto;padding:2rem 1.1rem 3rem}
-h1,h2,h3{font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif;font-weight:500;letter-spacing:.01em}
-h1{font-size:clamp(1.9rem,5vw,2.7rem);margin:0 0 .3rem;line-height:1.1}
-h2{font-size:1.35rem;margin:0 0 .7rem}
-.lede{color:var(--mut);max-width:62ch;margin:0 0 1.4rem;font-size:1.02rem}
-section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1.2rem 1.3rem;margin-bottom:1.1rem}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.8rem;margin:0 0 1.1rem}
-.fact{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.8rem 1rem}
-.fact b{display:block;font-size:1.5rem;font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif;font-weight:500;color:var(--accent)}
-.fact span{color:var(--mut);font-size:.85rem}
-ol,ul{margin:.2rem 0;padding-left:1.3rem}li{margin:.3rem 0}
+body{margin:0;background:var(--bg);color:var(--text);font:var(--size-body)/1.55 var(--font-body)}
+.wrap{max-width:900px;margin:0 auto;padding:var(--space-13) var(--space-10) var(--space-14)}
+h1,h2,h3{font-family:var(--font-title);font-weight:500;letter-spacing:.01em}
+h1{font-size:var(--size-title);margin:0 0 var(--space-2);line-height:1.1}
+h2{font-size:var(--size-heading);margin:0 0 var(--space-6)}
+.lede{color:var(--muted);max-width:62ch;margin:0 0 1.4rem;font-size:var(--size-lede)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-panel);padding:var(--panel-pad);margin-bottom:var(--space-10)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--space-7);margin:0 0 var(--space-10)}
+.fact{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-panel);padding:var(--space-7) var(--space-9)}
+.fact b{display:block;font-size:var(--size-figure);font-family:var(--font-title);font-weight:500;color:var(--accent)}
+.fact span{color:var(--muted);font-size:var(--size-note)}
+ol,ul{margin:var(--space-1) 0;padding-left:1.3rem}li{margin:var(--space-2) 0}
 ol.deal li::marker{color:var(--accent);font-weight:700}
 .plus{background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:4px;padding:0 .25rem}
 .scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:.88rem}
+table{border-collapse:collapse;width:100%;font-size:var(--size-table)}
 th,td{text-align:left;padding:.42rem .55rem;border-bottom:1px solid var(--line);vertical-align:middle}
-th{color:var(--mut);font-weight:600}
+th{color:var(--muted);font-weight:600}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td:first-child{font-weight:600;white-space:nowrap}
 .bars{width:38%;min-width:120px}
 @media (max-width:520px){.bars,.legend{display:none}}
 .bar{height:.5rem;border-radius:2px;margin:.12rem 0}
-.bar.h{background:var(--bar1)}.bar.p{background:var(--bar2)}
-.legend{display:flex;gap:1rem;font-size:.82rem;color:var(--mut);margin:.6rem 0 0}
+.bar.h{background:var(--bar-holdem)}.bar.p{background:var(--bar-plus)}
+.legend{display:flex;gap:var(--space-9);font-size:var(--size-legend);color:var(--muted);margin:var(--space-5) 0 0}
 .legend i{display:inline-block;width:.8rem;height:.5rem;border-radius:2px;margin-right:.35rem;vertical-align:1px}
-.note{color:var(--mut);font-size:.85rem}
-.links{display:flex;flex-wrap:wrap;gap:.6rem}
-.links a{display:inline-block;padding:.55rem 1rem;border-radius:6px;border:1px solid var(--accent);color:var(--accent);font-weight:600;text-decoration:none}
+.note{color:var(--muted);font-size:var(--size-note)}
+.links{display:flex;flex-wrap:wrap;gap:var(--space-5)}
+.links a{display:inline-block;padding:var(--button-link-pad);min-height:var(--touch-min);border-radius:var(--radius-control);border:1px solid var(--accent);color:var(--accent);font-weight:600;text-decoration:none}
 .links a.primary{background:var(--accent);color:var(--on-accent)}
 a{color:var(--accent)}
 a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-footer{color:var(--mut);font-size:.8rem;margin-top:1.4rem;max-width:70ch}
-@media print{body{background:#fff;color:#000}section,.fact{break-inside:avoid;border-color:#bbb}.links a{border:none;padding:0}}
+footer{color:var(--muted);font-size:var(--size-hint);margin-top:1.4rem;max-width:70ch}
+@media print{body{background:var(--print-bg);color:var(--print-text)}section,.fact{break-inside:avoid;border-color:var(--print-line)}.links a{border:none;padding:0}}
 </style>
 </head>
 <body>
@@ -112,7 +111,7 @@ against Hold’em Plus (best five of eight). Both columns come from the same han
  <tbody><tr><td colspan="4" class="note">Loading the numbers…</td></tr></tbody>
 </table>
 </div>
-<div class="legend" aria-hidden="true"><span><i style="background:var(--bar1)"></i>Hold’em</span><span><i style="background:var(--bar2)"></i>Hold’em Plus</span></div>
+<div class="legend" aria-hidden="true"><span><i style="background:var(--bar-holdem)"></i>Hold’em</span><span><i style="background:var(--bar-plus)"></i>Hold’em Plus</span></div>
 <p class="note" id="math-note">Simulated hands, every hand dealt to the river with no folding.
 Real showdowns run stronger than this because weak hands fold. Source: <code>sim/operator_numbers.py</code> in the
 public repository.</p>
