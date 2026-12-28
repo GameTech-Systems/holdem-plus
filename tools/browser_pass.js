@@ -1,5 +1,8 @@
 // Automated browser pass of the Hold'em Plus demo (ledger step S1).
-// Usage: node tools/browser_pass.js <baseUrl> <outDir> [clientPath]   (clientPath: /app/, the default, or /app/legacy/)
+// Usage: node tools/browser_pass.js <baseUrl> <outDir> [clientPath] [parts]
+//   clientPath: /app/, the default, or /app/legacy/
+//   parts: which of the seven numbered parts below to run, such as 1,2,3. They do not depend on each other, so they can
+//          run at the same time, each with its own outDir. Default: all.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -9,12 +12,14 @@ const path = require('path');
 const BASE = process.argv[2] || 'http://localhost:8000';
 const OUT = process.argv[3] || '/tmp/s1-out';
 const CLIENT = process.argv[4] || '/app/';
+const PARTS = (process.argv[5] || '1,2,3,4,5,6,7').split(',');
+const legacy = CLIENT.includes('legacy');
 fs.mkdirSync(OUT, { recursive: true });
 
 const VIEWPORTS = {
   phone: { width: 390, height: 844 },
-  tablet: { width: 820, height: 1180 },
-  desktop: { width: 1440, height: 900 },
+  tablet: { width: 768, height: 1024 },
+  desktop: { width: 1100, height: 800 },
 };
 const results = [];
 const errors = [];
@@ -74,14 +79,19 @@ async function whoseTurn(pages, timeout = 8000) {
   }
   return null;
 }
+// "all in" is one button in the old client. In the current one it is a size: choose it, then press the raise button.
 async function act(p, label) {
   const btns = p.locator('#actions button');
   const n = await btns.count();
   const labels = [];
   for (let i = 0; i < n; i++) labels.push((await btns.nth(i).textContent()).trim());
   for (const want of [].concat(label)) {
-    const i = labels.findIndex((l) => l.startsWith(want));
-    if (i >= 0) { await btns.nth(i).click(); await p.waitForTimeout(350); return labels[i]; }
+    const i = labels.findIndex((l) => l.toLowerCase().startsWith(want));
+    if (i < 0) continue;
+    await btns.nth(i).click();
+    if (want === 'all in' && !legacy) await p.click('#actions button.raise');
+    await p.waitForTimeout(350);
+    return labels[i];
   }
   throw new Error(`none of ${label} in [${labels}]`);
 }
@@ -108,7 +118,7 @@ async function main() {
   browser = await chromium.launch();
 
   // ---- 1. Landing page and cross-link at each width ----
-  for (const vp of Object.keys(VIEWPORTS)) {
+  if (PARTS.includes('1')) for (const vp of Object.keys(VIEWPORTS)) {
     const p = await newPage(vp);
     await p.goto(BASE + CLIENT);
     const f = await shot(p, `01-landing-${vp}`, { fullPage: true });
@@ -120,7 +130,7 @@ async function main() {
   }
 
   // ---- 2. Strategy Guide: every view, both table sizes, data table, 3-card tab ----
-  for (const vp of Object.keys(VIEWPORTS)) {
+  if (PARTS.includes('2')) for (const vp of Object.keys(VIEWPORTS)) {
     const p = await newPage(vp);
     await p.goto(BASE + '/app/strategy.html');
     const views = await p.$$eval('#view option', (o) => o.map((x) => x.value));
@@ -170,7 +180,7 @@ async function main() {
   }
 
   // ---- 3. Scripted demo ----
-  for (const vp of ['phone', 'desktop']) {
+  if (PARTS.includes('3')) for (const vp of ['phone', 'desktop']) {
     const p = await newPage(vp);
     await p.goto(BASE + CLIENT);
     await p.click('#btn-watch-demo');
@@ -192,7 +202,7 @@ async function main() {
   }
 
   // ---- 4. Heads-up play, bet sizing, fold + rabbit hunt, history ----
-  for (const vp of ['phone', 'desktop']) {
+  if (PARTS.includes('4')) for (const vp of ['phone', 'desktop']) {
     const t = await seatPlayers(vp, 2);
     await startTable(t);
     const f0 = await shot(t.host, `07-hu-start-${vp}`);
@@ -218,7 +228,7 @@ async function main() {
       if (!a) break;
       const board = await a.$$eval('#community-cards .card', (c) => c.length);
       const labels = await a.$$eval('#actions button', (b) => b.map((x) => x.textContent));
-      if (board >= 4 && labels.some((l) => /^bet/.test(l))) {
+      if (board >= 4 && labels.some((l) => /^bet/i.test(l))) {
         await a.fill('#actions input', '2');
         await act(a, ['bet']);
         const b = await whoseTurn(t.pages, 4000);
@@ -260,7 +270,7 @@ async function main() {
   }
 
   // ---- 5. Preflop all-in: reveal sequence + showdown beat; Skip mid-reveal ----
-  for (const vp of ['phone', 'desktop']) {
+  if (PARTS.includes('5')) for (const vp of ['phone', 'desktop']) {
     const t = await seatPlayers(vp, 2);
     await startTable(t);
     const a = await whoseTurn(t.pages);
@@ -310,7 +320,7 @@ async function main() {
   }
 
   // ---- 6. Normal-paced showdown gets the beat ----
-  for (const vp of ['desktop']) {
+  if (PARTS.includes('6')) for (const vp of ['desktop']) {
     const t = await seatPlayers(vp, 2);
     await startTable(t);
     let seen = false;
@@ -327,11 +337,10 @@ async function main() {
   }
 
   // ---- 7. 4 and 6 seats ----
-  for (const n of [4, 6]) for (const vp of Object.keys(VIEWPORTS)) {
+  if (PARTS.includes('7')) for (const n of [4, 6]) for (const vp of Object.keys(VIEWPORTS)) {
     const t = await seatPlayers(vp, n);
     await startTable(t);
-    const f = await shot(t.host, `16-seats${n}-${vp}`);
-    const overlap = await t.host.evaluate(() => {
+    const measure = () => t.host.evaluate(() => {
       const r = Array.from(document.querySelectorAll('#seats .seat')).map((s) => s.getBoundingClientRect());
       let c = 0;
       for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
@@ -339,14 +348,26 @@ async function main() {
         const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
         if (ox > 4 && oy > 4) c++;
       }
-      const felt = document.querySelector('.felt').getBoundingClientRect();
+      // The current client has the viewer's own seat below the table, beside the buttons.
+      const felt = (document.querySelector('.play') || document.querySelector('.felt')).getBoundingClientRect();
       const out = r.filter((s) => s.left < felt.left - 2 || s.right > felt.right + 2).length;
-      const board = document.querySelector('.board').getBoundingClientRect();
+      const board = document.querySelector('#community-cards').getBoundingClientRect();
       const onBoard = r.filter((s) => Math.min(s.right, board.right) - Math.max(s.left, board.left) > 4 && Math.min(s.bottom, board.bottom) - Math.max(s.top, board.top) > 4).length;
       return { pairs: c, outsideFelt: out, overBoard: onBoard, vw: innerWidth };
     });
-    const ov = await overflowX(t.host);
-    note(`seats${n}-${vp}`, overlap.pairs || overlap.outsideFelt || ov > 0 ? 'BROKEN' : 'OK', `overlapping seat pairs ${overlap.pairs}, seats outside the felt ${overlap.outsideFelt}, seats over the board ${overlap.overBoard}, page overflow ${ov}px`, f);
+    for (const picture of legacy ? [''] : ['large', 'off', 'small']) {
+      const name = `seats${n}-${vp}${picture && '-' + picture}`;
+      if (picture) {
+        await t.host.click('look-settings summary');
+        await t.host.click(`look-settings button[data-setting="table"][value="${picture}"]`);
+        await t.host.click('look-settings summary');
+        await t.host.waitForTimeout(400);
+      }
+      const f = await shot(t.host, `16-${name}`);
+      const overlap = await measure();
+      const ov = await overflowX(t.host);
+      note(name, overlap.pairs || overlap.outsideFelt || overlap.overBoard || ov > 0 ? 'BROKEN' : 'OK', `overlapping seat pairs ${overlap.pairs}, seats outside the felt ${overlap.outsideFelt}, seats over the board ${overlap.overBoard}, page overflow ${ov}px`, f);
+    }
     // all-in showdown at this size to look at description crowding
     if (vp !== 'tablet') {
       const a = await whoseTurn(t.pages);

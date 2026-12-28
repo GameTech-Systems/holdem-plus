@@ -18,6 +18,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const CLIENT_PATH = process.env.CLIENT_PATH || '/app/';
 const fixture = (name) => require(`./fixtures/${name}.json`);
 
+const currentOnly = { skip: CLIENT_PATH === '/app/legacy/' && 'only the current client has this' };
+
 const STEP = 1400; // between two cards of a replay
 const SHOWDOWN = 2400; // how long the hands stay up
 
@@ -59,7 +61,8 @@ test.after(async () => {
 // ---------- what is on the screen ----------
 
 function snapshot() {
-  const card = (el) => (el.classList.contains('back') ? 'back' : el.textContent);
+  // Ten is "10♣" with a mark that keeps phones from drawing emoji; "T♣" in the old client.
+  const card = (el) => (el.classList.contains('back') ? 'back' : el.textContent.replace('10', 'T').replace('\uFE0E', ''));
   const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const banner = document.getElementById('last-hand-banner');
   return {
@@ -88,10 +91,11 @@ const backs = (n) => Array(n).fill('back');
 
 // ---------- a browser at a table, fed from a fixture ----------
 
-async function open(t, name) {
+async function open(t, name, { look, ...options } = {}) {
   const fx = fixture(name);
-  const context = await browser.newContext();
+  const context = await browser.newContext(options);
   t.after(() => context.close());
+  if (look) await context.addInitScript((kept) => localStorage.setItem('holdemplus.look', kept), JSON.stringify(look));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
@@ -158,7 +162,10 @@ function assertLive(screen, state, names) {
   const hand = state.hand;
   assert.equal(screen.skip, false);
   assert.deepEqual(screen.board, faces(hand.community_cards));
-  assert.deepEqual(Object.keys(screen.seats), hand.players.map((p) => names[p.player_id]));
+  const order = hand.players.map((p) => names[p.player_id]);
+  const shown = Object.keys(screen.seats);
+  const first = order.indexOf(shown[0]); // the players in turn, from whichever seat the client starts with
+  assert.deepEqual(shown, [...order.slice(first), ...order.slice(0, first)]);
   for (const p of hand.players) {
     const seat = screen.seats[names[p.player_id]];
     assert.deepEqual(seat.cards, p.hole_cards ? faces(p.hole_cards) : backs(p.hole_card_count));
@@ -365,3 +372,66 @@ test('Skip during two replayed hands goes straight to the live table', async (t)
   assertLive(await table.screen(), fx.states[8], names);
   table.noErrors();
 });
+
+// ---------- the table picture ----------
+
+/** Whom the "action on" light is on ("dealer", or players' names) and whether each picture is in sight. */
+function readLight() {
+  const seen = (sel) => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; };
+  const on = (picture) => Array.from(document.querySelectorAll(`${picture} > .lamp`)).flatMap((lamp) => {
+    if (lamp.classList.contains('at-dealer')) return ['dealer'];
+    const seat = Array.from(document.querySelectorAll('#seats .seat')).find((s) => s.getAttribute('style') === lamp.getAttribute('style'));
+    return seat ? [seat.querySelector('.name span').textContent] : ['nobody'];
+  });
+  return {
+    large: on('.felt'), small: on('.small-picture'),
+    seen: { large: seen('.felt > .lamp'), small: seen('.small-picture .lamp') },
+    say: document.querySelector('#turn-hint h2').textContent,
+  };
+}
+
+for (const picture of ['large', 'small', 'off']) {
+  test(`the light and the words follow a replay with the table picture ${picture}, and Skip works`, currentOnly, async (t) => {
+    const table = await open(t, 'all_in', { look: { table: picture }, viewport: { width: 390, height: 844 } });
+    const { fx, names, page } = table;
+    const reveal = fx.reveal_at;
+    const light = () => page.evaluate(readLight);
+    const seen = { large: picture === 'large', small: picture === 'small' };
+    const expect = async (on, say) => assert.deepEqual(await light(), { large: on, small: on, seen, say });
+
+    // Before the all-in: on the seat to act, and never moved to the dealer by itself.
+    const actor = names[fx.states[0].hand.current_actor];
+    await expect([actor], actor === 'Ann' ? 'Your turn' : `Waiting on ${actor}`);
+
+    for (let i = 1; i <= reveal; i++) await table.push(i);
+    const hand = fx.states[reveal].last_hand;
+    for (const say of ['All in: cards up', 'The flop', 'The plus cards', 'The turn', 'The river']) {
+      await expect(['dealer'], say);
+      assert.ok(await page.isVisible('#actions button:text("Skip")'));
+      await table.after(STEP);
+    }
+    const [winner] = Object.keys(hand.payouts);
+    const won = hand.payouts[winner];
+    await expect([names[winner]], names[winner] === 'Ann' ? `You win ${won}` : `${names[winner]} wins ${won}`);
+
+    await page.click('#actions button:text("Skip")');
+    assertLive(await table.screen(), fx.states[reveal], names);
+    const next = names[fx.states[reveal].hand.current_actor];
+    await expect([next], next === 'Ann' ? 'Your turn' : `Waiting on ${next}`);
+    table.noErrors();
+  });
+
+  test(`the winner badge is whole on a 390 px phone with the table picture ${picture}`, currentOnly, async (t) => {
+    const table = await open(t, 'showdown', { look: { table: picture }, viewport: { width: 390, height: 844 } });
+    for (let i = 1; i <= 8; i++) await table.push(i);
+    const badges = await table.page.$$eval('#seats .badge.win', (all) => all.map((badge) => {
+      const box = badge.getBoundingClientRect();
+      // What is on top at its corners: the badge itself, so nothing covers it or cuts it off.
+      const corners = [[box.left + 3, box.top + 3], [box.right - 3, box.top + 3], [box.left + 3, box.bottom - 3], [box.right - 3, box.bottom - 3]];
+      return { text: badge.textContent, whole: badge.scrollWidth <= badge.clientWidth + 1 && corners.every(([x, y]) => document.elementFromPoint(x, y) === badge) };
+    }));
+    assert.ok(badges.length >= 1);
+    for (const badge of badges) assert.deepEqual(badge, { text: 'Wins', whole: true });
+    table.noErrors();
+  });
+}
