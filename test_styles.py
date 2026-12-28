@@ -131,6 +131,9 @@ def test_every_look_has_enough_contrast(look):
     # Parts of a picture need 3 to 1: bars, and the light against the felt.
     for mark in ("--series-table", "--series-plus", "--series-holdem"):
         assert _contrast(c[mark], c["--panel"]) >= 3, mark
+    # The outline is all that shows where a quiet button or a field is.
+    for under in ("--bg", "--panel", "--panel-2"):
+        assert _contrast(c["--edge"], c[under]) >= 3, under
     # The Strategy Guide's percentages, on the strongest colour it puts behind them.
     for heat in ("--heat-up", "--heat-down"):
         assert _contrast(c["--text"], _blend(c[heat], 0.85, c["--panel"])) >= 4.5, heat

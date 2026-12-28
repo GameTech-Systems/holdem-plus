@@ -50,4 +50,4 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 - [x] S31 The table when things go wrong: lost server, lost connection, double taps, knocked-out players (Opus)
 - [x] S32 Clearer table: dealer button and blinds, Rabbit Runner, the end of the demo, winnings (Opus)
 - [x] S33 Invite link, a practice opponent, an action clock, the blind clock and a turn alert (Opus)
-- [ ] S34 Strategy Guide contents and chart details, stronger outlines, public notes (Opus)
+- [x] S34 Strategy Guide contents and chart details, stronger outlines, public notes (Opus)

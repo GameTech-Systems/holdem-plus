@@ -91,6 +91,9 @@ for snippet, ok in CLAIMS:
 for behind, (hands, share) in opening_rows(sizes).items():
     if not re.search(rf"<tr><td>{behind}</td><td>[^<]*</td><td>{re.escape(hands)}</td><td>{share}</td></tr>", html):
         fails.append(f"opening-range row for {behind} players behind is not '{hands}' ({share})")
+for behind, seat in ((5, "Early (under the gun)"), (4, "Middle (hijack)"), (3, "Cutoff"), (2, "Button")):
+    if f"<tr><td>{seat}</td><td>{opening_rows(sizes)[behind][0]}</td></tr>" not in html:
+        fails.append(f"the 6-handed table does not show the row for {behind} players behind at '{seat}'")
 print(f"{len(CLAIMS)} quoted figures and {len(opening_rows(sizes))} opening-range rows checked")
 
 for f in fails:

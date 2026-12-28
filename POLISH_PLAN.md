@@ -53,9 +53,6 @@ through every street inside one request, so a client only ever sees the finished
 this out because that pacing is the drama of an all-in. Target sequence: all-in hole cards revealed, beat, flop,
 beat, 3rd hole card, beat, turn, beat, river, then a showdown beat naming each hand and marking the winner.
 
-**Not a reason to fork PokerTH.** The 3rd-hole-card beat is Hold'em Plus's own rule, so a forked 7-card client would
-need this sequencing written from scratch anyway, on top of a protocol integration and an AGPL/GPL review.
-
 - [x] **0.5a** `Hand.runout` / `RunoutStep` in `orchestrator.py`, serialized on `last_hand` and every history entry.
 - [x] **0.5b** `describe_hand_rank()` and `hand_descriptions` on the same payloads (winner is read from `payouts`,
   no separate flag).
@@ -111,9 +108,8 @@ distribution against a standard-Hold'em baseline, thumbs feedback) and nothing d
 **Done when:** one screen answers "is Hold'em Plus producing bigger, more varied hands than standard Hold'em at
 this table" without reading JSON.
 
-## Phase 4+: the bigger bet
+## Phase 4+: the table client (done)
 
-Forking a mature open-source client (PokerTH's web client, or a lighter one) for the table UI, per the tech plan's
-Section 3.2. A multi-session commitment with its own integration layer and licensing review; deserves its own plan
-if it is ever started. (Rate limits, caps and idle cleanup were added 2026-12-17, `demo_limits.py`; multiple
-tables and optional persistence 2026-12-22, pull request #10.)
+Written as a small client of our own on the multi-table API, not a fork; the reasons are in the development plan.
+(Rate limits, caps and idle cleanup were added 2026-12-17, `demo_limits.py`; multiple tables and optional persistence
+2026-12-22, pull request #10; the invite link, practice opponent and action clock 2026-12-28.)

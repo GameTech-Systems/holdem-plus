@@ -646,3 +646,25 @@ test('somebody alone can play the practice opponent, with no clock on them', asy
   }
   noErrors();
 });
+
+// ---------- the Strategy Guide on a phone ----------
+
+test('the guide on a phone: a contents list, charts that fit, and a tap for the numbers', async (t) => {
+  const { page, noErrors } = await openPage(t);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${base}/app/strategy.html`);
+  await until(page, () => document.querySelectorAll('#grid .c, #pf-grid .c').length === 338);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.contents a')]
+    .filter((link) => !document.querySelector(link.getAttribute('href') + ' h2'))), []);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.scroll:has(.chart)')]
+    .map((box) => box.scrollWidth - box.clientWidth)), [0, 0]);
+
+  await page.click('#grid .c:nth-child(1)');
+  assert.match(await text(page, '#grid-told'), /^AA \(heads-up.*Plus 75/);
+  await page.selectOption('#view', 'p');
+  await page.locator('#np').fill('6');
+  assert.match(await text(page, '#grid-told'), /^AA \(6 players/);
+  await page.click('#pf-grid .c:nth-child(1)');
+  assert.match(await text(page, '#pf-told'), /^AA: all in/);
+  noErrors();
+});

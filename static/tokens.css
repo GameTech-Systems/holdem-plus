@@ -22,6 +22,7 @@
   --panel: #ffffff;
   --panel-2: #e2e9e6;          /* a chosen button, a face-down card */
   --line: #bccac4;
+  --edge: #6f7c76;             /* the outline of a button or field; --line only divides */
   --text: #0f1a16;
   --muted: #475750;
   --accent: #0b6247;
@@ -47,6 +48,7 @@
 
   --font-body: Figtree, Arial, sans-serif;
   --font-number: Figtree, Arial, sans-serif;
+  --font-narrow: "Barlow Semi Condensed", "Arial Narrow", sans-serif;   /* a 13 by 13 chart on a phone, in every look */
   --weight-number: 700;
   --digit: 0.65;               /* the widest a figure gets, as a part of its text size */
   --radius: 16px;
@@ -69,6 +71,7 @@
     --panel: #15392c;
     --panel-2: #1f4b3b;
     --line: #3a6b57;
+    --edge: #72a48e;
     --text: #fbf7ec;
     --muted: #b9d0c4;
     --accent: #ecbd63;
@@ -104,6 +107,7 @@
     --panel: #15181c;
     --panel-2: #262b32;
     --line: #434b56;
+    --edge: #75818f;
     --text: #ffffff;
     --muted: #bac3ce;
     --accent: #7cc0ff;
@@ -154,8 +158,8 @@
   --size-action-line: min(2.125rem * var(--k), 13cqi);    /* the two on one line, where there is room */
   --size-pot: min(5.75rem * var(--k), 2rem + 14cqi);
   --size-pot-oval: calc(2.5rem * var(--k));
-  --size-chart: 2.9cqi;        /* a hand in a 13 by 13 chart, and the mark under it */
-  --size-chart-mark: 2.6cqi;
+  --size-chart: max(15px, 2.9cqi);        /* a hand in a 13 by 13 chart, and the mark under it */
+  --size-chart-mark: max(15px, 2.6cqi);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

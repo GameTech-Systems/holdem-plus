@@ -7,11 +7,11 @@ act behind you (blinds included): under the gun at a 10-handed table has 9 behin
    Hold'em Plus equity against one random hand, and against every player still to act.
    The first stands for the usual heads-up pot after a raise; the second for the field you must get through.
 2. Open the best-scoring hands up to a share of all 1,326 starting combinations that depends on players behind.
-   With 5, 4, 3 and 2 behind it matches the 6-handed table on the Strategy Guide (about 7%, 13%, 18%, 24%);
+   With 5, 4, 3 and 2 behind it is what is usual at a 6-handed table (about 7%, 13%, 18%, 24%);
    each extra player behind takes off half a point. A later seat also opens everything an earlier seat opens.
 
     python sim/opening_ranges.py [static/strategy-data.json]   prints the rows shown on the Strategy Guide
-check_published.py requires the page to show exactly these rows."""
+check_published.py requires the page to show exactly these rows, and the 6-handed table to repeat the four of its seats."""
 import json, os, sys
 
 R = "AKQJT98765432"

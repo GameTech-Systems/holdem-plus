@@ -32,6 +32,11 @@ connected and not away. Tests call `_tick()` with the time they want, and the ta
 started (not under a plain `TestClient(app)`). The table shows the time left to act and the time to the next blinds,
 and the browser tab says "Your turn".
 
+**Strategy Guide.** A contents list; both 13 by 13 charts fit a phone (whole percentages there); a tap on a hand shows its
+numbers under the chart. The 6-handed opening table now repeats four rows of the any-size table, and
+`check_published.py` checks that it does. **Outlines.** Buttons and fields use `--edge` (3 to 1 against every
+background, tested); `--line` only divides. **Notes.** The development plan is rewritten to match what was built.
+
 A game saved by older code cannot be read by this version (its fields changed) and is dropped at the first start.
 
 **Verified.** `run_checks.sh py` and `client`, in headless Chromium against a local server. Nobody has clicked through it.

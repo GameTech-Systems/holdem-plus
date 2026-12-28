@@ -11,7 +11,7 @@ showdown is the best 5 of 8 cards.
   [`static/strategy.html`](static/strategy.html); every number comes from the [equity simulation](sim/README.md)).
   The demo and the guide link to each other.
 - New to the repo or picking up where a session left off: read `ORIENTATION.md`, then `HANDOFF.md`
-  (current state) and `POLISH_PLAN.md` (backlog). The product plan is
+  (current state) and `POLISH_PLAN.md` (backlog). The development plan is
   `Hold_em_Plus___Technology_Development_Plan.md`.
 
 ## What's here
@@ -152,7 +152,7 @@ opens in a new tab so a hand in progress is not lost) and linking back to it. It
 changes the game:
 
 - **Starting-hand chart** for all 169 hands in seven views (strategy tiers, Hold'em equity, Hold'em Plus equity,
-  the difference, and the three third-card outcomes), heads-up or six-handed, with hover detail and a collapsible
+  the difference, and the three third-card outcomes), heads-up or six-handed, with details on a tap and a collapsible
   data table for screen readers.
 - **After-the-plus-card tab:** exact odds that the third card pairs you, makes trips or suits you (averaged over
   flops, and conditional on what the flop already used), equity of 14 common three-card shapes, and hand tiers.
