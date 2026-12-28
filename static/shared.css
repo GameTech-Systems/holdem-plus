@@ -1,0 +1,144 @@
+/* What the four pages have in common: the top bar with the display settings, panels, buttons, fields and tables.
+   Colours, sizes and spacing are named in tokens.css. */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+  background: var(--bg);
+  color: var(--text);
+  font: 400 var(--size-body)/1.45 var(--font-body);
+}
+[hidden] { display: none !important; }
+h1, h2, h3 { margin: 0 0 var(--space-3); line-height: 1.15; font-weight: 700; text-wrap: balance; overflow-wrap: anywhere; }
+h1 { font-size: var(--size-title); }
+h2 { font-size: var(--size-heading); }
+h3 { font-size: var(--size-lead); }
+p { margin: 0 0 var(--space-3); }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+code { overflow-wrap: anywhere; }
+.number { font-family: var(--font-number); font-weight: var(--weight-number); }
+.note { color: var(--muted); font-size: var(--size-small); }
+/* Read out, not shown: the picture beside it says the same. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.page { max-width: 1000px; margin: 0 auto; padding: var(--space-6) var(--space-4) var(--space-8); }
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  margin-bottom: var(--space-4);
+}
+
+/* ---- Buttons and fields ---- */
+button, .button {
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 600 var(--size-body)/1.15 var(--font-body);
+  cursor: pointer;
+}
+.button { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+button.secondary, .button.secondary { background: var(--panel); border-color: var(--line); color: var(--text); }
+button[aria-pressed="true"], button[aria-selected="true"] { background: var(--panel-2); border-color: var(--accent); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+button:hover, .button:hover { filter: brightness(1.06); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+label { font-size: var(--size-body); font-weight: 600; }
+input[type="text"], input[type="number"], select {
+  min-height: var(--touch-min);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: 500 var(--size-body)/1.2 var(--font-body);
+}
+::placeholder { color: var(--muted); opacity: 1; }
+
+/* ---- The top bar ---- */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-5);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.topbar .name { margin: 0; font-size: var(--size-lead); font-weight: 700; white-space: nowrap; }
+.topnav { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.topnav a { display: inline-flex; align-items: center; min-height: var(--touch-quiet); font-weight: 600; }
+look-settings { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; position: relative; }
+@media (max-width: 480px) {
+  look-settings { flex: 1 1 100%; }
+  look-settings > .segments { flex: 1; }
+  :root:not([data-page="table"]) .topbar .name { display: none; }  /* the page's title is just below */
+}
+
+/* Buttons of which one is on. */
+.segments { display: flex; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.segments button {
+  flex: 1 1 auto;
+  min-height: calc(var(--touch-quiet) - 2px);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+.segments button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.segments :focus-visible { outline-offset: -5px; outline-color: currentColor; }
+.display > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-quiet);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.display > summary::-webkit-details-marker { display: none; }
+.display[open] > summary { background: var(--panel-2); }
+.display-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 5;
+  display: grid;
+  gap: var(--space-4);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 12px 36px var(--card-edge);
+}
+.display-panel p { margin: 0 0 var(--space-1); font-weight: 600; }
+
+/* ---- Tables ---- */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: var(--size-body); }
+caption { text-align: left; }
+th, td { text-align: left; padding: var(--space-2) var(--space-3) var(--space-2) 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-size: var(--size-small); font-weight: 600; vertical-align: bottom; }
+td:first-child { font-weight: 600; }
+
+/* ---- Chart keys ---- */
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); margin: var(--space-3) 0; font-size: var(--size-small); }
+.legend > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+@media print {
+  look-settings, .topnav { display: none; }
+  .panel { break-inside: avoid; }
+  .bar, .legend i, .c, .ramp { print-color-adjust: exact; }  /* a chart without its colours is blank */
+}

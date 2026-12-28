@@ -1,171 +1,183 @@
-/* Every colour, text size, spacing step and touch size of the four pages: the table client, the table stats page,
-   the Strategy Guide and the operator page. Each page loads this file first and uses the names below; to change
-   the look, change the values here. (The old client in legacy/ keeps its own styles.)
+/* Every colour, font, text size, spacing step and touch size of the four pages: the table client, the table stats
+   page, the Strategy Guide and the operator page. Each page loads this file first, then shared.css, and uses the
+   names below; to change the look, change the values here. (The old client in legacy/ keeps its own styles.)
 
-   Names mean the same thing on every page. A page that needs another value sets it again in its own block at the
-   end, picked by <html data-page="...">. Some values are nearly equal (0.87rem and 0.88rem): they are the sizes the
-   pages had before this file existed, kept so that nothing moved. */
+   There are three looks. Daylight is the base: it is what the reading pages start with, and what every page prints
+   with. Felt, which the table starts with, and Night replace its colours, fonts and corners on screen. look.js puts
+   the visitor's choice on <html data-look="..." data-text="..." data-cards="...">. */
 
+/* Each look fetches only its own fonts. Licences and sources: fonts/README.md. */
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(fonts/barlow-400.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(fonts/barlow-600.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url(fonts/barlow-700.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-display: swap; src: url(fonts/barlow-semi-condensed-600.woff2) format("woff2"); }
+@font-face { font-family: Figtree; font-weight: 400 700; font-display: swap; src: url(fonts/figtree.woff2) format("woff2"); }
+@font-face { font-family: Archivo; font-weight: 400 700; font-display: swap; src: url(fonts/archivo.woff2) format("woff2"); }
+@font-face { font-family: "Archivo Narrow"; font-weight: 600 700; font-display: swap; src: url(fonts/archivo-narrow.woff2) format("woff2"); }
+
+/* ---- Daylight ---- */
 :root {
-  /* ---- Colours: dark, for the table and its stats ---- */
-  --bg: #14171C;
-  --panel: #1C2027;
-  --line: #2A2F38;
-  --text: #ECE7DD;
-  --muted: #8B9099;
-  --accent: #C9A227;
-  --accent-wash: rgba(201, 162, 39, 0.08);
-  --on-accent: #1C1500;
-  --danger: #B4482F;
-  --win: #4C8C6B;
-  --inset: #10131A;            /* form fields, the demo's seats */
-  --notice: #24301F;           /* the finished-hand banner */
-  --notice-line: #3C5A2C;
+  color-scheme: light;
+  --bg: #eef2f1;
+  --panel: #ffffff;
+  --panel-2: #e2e9e6;          /* a chosen button, a face-down card */
+  --line: #bccac4;
+  --text: #0f1a16;
+  --muted: #475750;
+  --accent: #0b6247;
+  --on-accent: #ffffff;
+  --felt: #cfe6db;
+  --rail: #a07a50;
+  --lamp: #f08c00;             /* the "action on" light */
 
-  --felt: #1B3A2F;
-  --felt-edge: #14261F;
-  --felt-rim: #0F1A15;
-  --felt-inner-shadow: rgba(0, 0, 0, 0.5);
-  --felt-drop-shadow: rgba(0, 0, 0, 0.4);
-  --seat: rgba(20, 23, 28, 0.85);
-  --card-face: #F4F1EA;
-  --card-black: #1C1C1C;
-  --card-red: #A8342A;
-  --card-back: #26324A;
-  --card-back-stripe: #1B2436;
+  /* Charts. The three series keep their colour on every page; tiers go from strongest to weakest. */
+  --series-table: #b84c14;
+  --series-plus: #0a7f59;
+  --series-holdem: #1f6cb0;
+  --tier-1: #0b6247;
+  --tier-1-text: #ffffff;
+  --tier-2: #3a8266;
+  --tier-2-text: #ffffff;
+  --tier-3: #93c6b0;
+  --tier-3-text: #0f1a16;
+  --tier-4: #d3e8de;
+  --tier-4-text: #0f1a16;
+  --heat-up: 127, 188, 240;    /* red, green, blue: the page adds the strength */
+  --heat-down: 240, 154, 108;
 
-  /* Stats page: the three bars of each hand category. */
-  --s-table: #C9A227;
-  --s-plus: #6FA287;
-  --s-holdem: #7A8AA6;
+  --font-body: Figtree, Arial, sans-serif;
+  --font-number: Figtree, Arial, sans-serif;
+  --weight-number: 700;
+  --digit: 0.65;               /* the widest a figure gets, as a part of its text size */
+  --radius: 16px;
+  --radius-small: 10px;
 
-  /* ---- Text ---- */
-  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-title: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-
-  --size-body: 1rem;
-  --size-title: 2rem;
-  --size-figure: 1.5rem;       /* the big numbers in tiles */
-  --size-heading: 0.95rem;     /* a panel's heading */
-  --size-field: 0.95rem;
-  --size-button: 0.9rem;
-  --size-nav: 0.9rem;
-  --size-notice: 0.9rem;
-  --size-label: 0.85rem;
-  --size-note: 0.85rem;
-  --size-hint: 0.8rem;
-  --size-table: 0.88rem;       /* data tables, and the controls beside them */
-  --size-legend: 0.82rem;
-  --size-caption: 0.78rem;
-  --size-mark: 0.75rem;        /* disclosure arrows, second lines in a table cell */
-  --size-tick: 0.72rem;
-
-  /* On the felt, in the demo and in hand history. */
-  --size-pot: 0.9rem;
-  --size-seat: 0.8rem;         /* a seat's name, stack and bet */
-  --size-badge: 0.68rem;
-  --size-hand: 0.72rem;        /* the name of a shown hand */
-  --size-play: 0.87rem;        /* a line of the demo's play-by-play */
-  --size-card: 1.05rem;
-  --size-card-phone: 0.95rem;
-  --size-card-small: 0.72rem;
-  --size-card-seat: 0.7rem;
-
-  /* ---- Spacing ---- */
-  --space-1: 0.2rem;
-  --space-2: 0.3rem;
-  --space-3: 0.4rem;
-  --space-4: 0.5rem;
-  --space-5: 0.6rem;
-  --space-6: 0.7rem;
-  --space-7: 0.8rem;
-  --space-8: 0.9rem;
-  --space-9: 1rem;
-  --space-10: 1.1rem;
-  --space-11: 1.2rem;
-  --space-12: 1.5rem;
-  --space-13: 2rem;
-  --space-14: 3rem;
-  --panel-pad: 1.25rem 1.5rem;
-
-  --radius-panel: 10px;
-  --radius-box: 8px;
-  --radius-control: 6px;
-
-  /* ---- Touch ---- */
-  --touch-min: auto;           /* least height of buttons, fields and menus */
-  --button-pad: 0.6rem 1.1rem;
-  --field-pad: 0.55rem 0.7rem;
-  --menu-pad: 0.4rem 0.6rem;
-  --tab-pad: 0.45rem 0.9rem;
-  --button-small-pad: 0.4rem 0.8rem;
-  --button-link-pad: 0.55rem 1rem;
+  /* The same in every look: playing cards are white. */
+  --card-face: #ffffff;
+  --card-black: #101418;
+  --card-red: #c0201c;
+  --card-blue: #0b56b8;        /* diamonds and clubs of a four-colour deck */
+  --card-green: #0a6f35;
+  --card-edge: rgba(0, 0, 0, 0.22);
 }
 
-/* ---- Strategy Guide and operator page: paper by day, green by night ---- */
-:root:is([data-page="guide"], [data-page="operator"]) {
-  --bg: #f3efe4;
-  --panel: #fffcf4;
-  --line: #d9d0ba;
-  --text: #20231f;
-  --muted: #666b60;
-  --accent: #7d5f08;
-  --on-accent: #fff;
+@media screen {
+  /* ---- Felt ---- */
+  :root[data-look="felt"] {
+    color-scheme: dark;
+    --bg: #0d2a20;
+    --panel: #15392c;
+    --panel-2: #1f4b3b;
+    --line: #3a6b57;
+    --text: #fbf7ec;
+    --muted: #b9d0c4;
+    --accent: #ecbd63;
+    --on-accent: #1d1503;
+    --felt: #1b5140;
+    --rail: #744a26;
+    --lamp: #ffc83d;
+    --series-table: #d0607a;
+    --series-plus: #c98f20;
+    --series-holdem: #4a90e0;
+    --tier-1: #ecbd63;
+    --tier-1-text: #1d1503;
+    --tier-2: #bd8c3a;
+    --tier-2-text: #1d1503;
+    --tier-3: #7d5f2c;
+    --tier-3-text: #fbf7ec;
+    --tier-4: #4a4a2c;
+    --tier-4-text: #fbf7ec;
+    --heat-up: 31, 108, 176;
+    --heat-down: 184, 76, 20;
+    --font-body: Barlow, Arial, sans-serif;
+    --font-number: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+    --weight-number: 600;
+    --digit: 0.51;
+    --radius: 10px;
+    --radius-small: 7px;
+  }
 
-  /* Guide: the starting-hand chart. */
-  --fold: #ebe5d4;
-  --fold-text: #67634f;
-  --tier-1: #d4af37;
-  --tier-2: #78b08e;
-  --tier-3: #7fa9cb;
-  --tier-4: #b9abd1;
-  --tier-text: #14171c;
-  --heat-up: 72, 168, 104;     /* red, green, blue: the page adds the strength */
-  --heat-down: 205, 92, 70;
-
-  /* Operator page: Hold'em against Hold'em Plus. */
-  --bar-holdem: #9b9684;
-  --bar-plus: #7d5f08;
-  --print-bg: #fff;
-  --print-text: #000;
-  --print-line: #bbb;
-
-  --size-body: 15px;
-  --size-chart: 10px;          /* a hand in the chart, and the number under it */
-  --size-chart-number: 8.5px;
-  --panel-pad: 1.2rem 1.3rem;
-}
-@media (prefers-color-scheme: dark) {
-  :root:is([data-page="guide"], [data-page="operator"]) {
-    --bg: #101a16;
-    --panel: #16231d;
-    --line: #27382f;
-    --text: #ece7dd;
-    --muted: #93a097;
-    --accent: #d4af37;
-    --on-accent: #14171c;
-    --fold: #14201a;
-    --fold-text: #84988c;
-    --bar-holdem: #6d7a72;
-    --bar-plus: #d4af37;
+  /* ---- Night ---- */
+  :root[data-look="night"] {
+    color-scheme: dark;
+    --bg: #08090b;
+    --panel: #15181c;
+    --panel-2: #262b32;
+    --line: #434b56;
+    --text: #ffffff;
+    --muted: #bac3ce;
+    --accent: #7cc0ff;
+    --on-accent: #04121f;
+    --felt: #171b20;
+    --rail: #4b5561;
+    --lamp: #ffc83d;
+    --series-table: #d9742f;
+    --series-plus: #2aa07a;
+    --series-holdem: #2f8be0;
+    --tier-1: #7cc0ff;
+    --tier-1-text: #04121f;
+    --tier-2: #4a93d4;
+    --tier-2-text: #04121f;
+    --tier-3: #28649c;
+    --tier-3-text: #ffffff;
+    --tier-4: #1d3e5e;
+    --tier-4-text: #ffffff;
+    --heat-up: 31, 108, 176;
+    --heat-down: 184, 76, 20;
+    --font-body: Archivo, Arial, sans-serif;
+    --font-number: "Archivo Narrow", "Arial Narrow", sans-serif;
+    --weight-number: 700;
+    --digit: 0.46;
+    --radius: 4px;
+    --radius-small: 3px;
   }
 }
 
-/* ---- Sizes that belong to one page ---- */
-:root[data-page="guide"] {
-  --size-title: clamp(1.9rem, 5vw, 2.8rem);
-  --size-heading: 1.4rem;
-  --size-subheading: 1.05rem;
-  --size-step: 0.9rem;         /* the name of a step in "how a hand is dealt" */
+/* ---- Sizes, the same in every look ---- */
+:root {
+  --k: 1;                      /* the text size setting multiplies every size below */
+
+  --size-small: calc(1rem * var(--k));          /* the smallest running text */
+  --size-body: calc(1.125rem * var(--k));
+  --size-lead: calc(1.3125rem * var(--k));      /* names, subheadings */
+  --size-heading: calc(1.625rem * var(--k));
+  --size-title: calc(2.125rem * var(--k));
+  --size-figure: calc(3rem * var(--k));
+
+  /* Text sized from the box it sits in, so that it cannot leave it: 1cqi is a hundredth of that box's width. */
+  --size-seat-name: max(15px, min(1.125rem * var(--k), 17cqi));
+  --size-seat-note: max(15px, min(1rem * var(--k), 15cqi));
+  --size-seat-stack: min(2.6rem * var(--k), 33cqi);
+  --size-you-stack: min(3rem * var(--k), 45cqi);
+  --size-action: max(15px, min(1.75rem * var(--k), 19cqi));          /* Fold, Call, Raise to */
+  --size-action-number: min(2.5rem * var(--k), 30cqi);
+  --size-action-line: min(2.125rem * var(--k), 13cqi);    /* the two on one line, where there is room */
+  --size-pot: min(5.75rem * var(--k), 2rem + 14cqi);
+  --size-pot-oval: calc(2.5rem * var(--k));
+  --size-chart: 2.9cqi;        /* a hand in a 13 by 13 chart, and the mark under it */
+  --size-chart-mark: 2.6cqi;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-7: 2rem;
+  --space-8: 3rem;
+
+  --touch-min: 3.5rem;         /* least height of a button or field */
+  --touch-quiet: 3rem;         /* of the small ones beside them */
+  --touch-main: 5.25rem;       /* of Fold, Call and Raise */
 }
-:root[data-page="operator"] {
-  --size-title: clamp(1.9rem, 5vw, 2.7rem);
-  --size-heading: 1.35rem;
-  --size-lede: 1.02rem;
+.fit { --fit: calc(100cqi / (var(--chars) * var(--digit))); }    /* the largest that --chars characters can be and stay in the box */
+.card { --size-card: calc(var(--w) * 0.56); --size-pip: calc(var(--w) * 0.48); }   /* --w is the card's width */
+
+:root[data-text="large"] { --k: 1.14; }
+:root[data-text="largest"] { --k: 1.28; }
+@media (max-width: 640px) {
+  :root { --touch-main: 4.5rem; }
 }
-:root[data-page="stats"] {
-  --size-body: 15px;
-  --size-title: 1.9rem;
-  --size-heading: 1.05rem;
-  --panel-pad: 1.1rem 1.2rem;
+@media print {
+  :root, :root[data-text] { --k: 0.75; }  /* paper: 13.5px text, whatever the setting */
 }

@@ -1,6 +1,6 @@
 // The table client's markup. It draws from the store app.js keeps: nothing here talks to the server or holds
-// state of its own, so a redraw is always safe. Element ids and classes match legacy/index.html's, which the client
-// tests and tools/browser_pass.js read.
+// state of its own, so a redraw is always safe. Element ids and classes that legacy/index.html also has are the ones
+// the client tests and tools/browser_pass.js read.
 
 import { h, createRef } from "./vendor/preact.js";
 import htm from "./vendor/htm.js";
@@ -18,62 +18,197 @@ export function winnersText(hand, names) {
 
 export const tableName = (id) => `table ${String(id || "").slice(1)}`;
 
-const SUITS = { c: ["♣", false], d: ["♦", true], h: ["♥", true], s: ["♠", false] };
+const chips = (n) => n.toLocaleString("en-US");
 
-// card is a server card string like "Ah", or null for a face-down card. reveal animates it onto the felt; peek
-// marks a card seen by a rabbit hunt, which must not read as part of the board.
-export function Card({ card, reveal, peek }) {
-  if (card === null) return html`<div class="card back"></div>`;
-  const [symbol, red] = SUITS[card.slice(-1)] || ["?", false];
-  const cls = "card" + (red ? " red" : "") + (reveal ? " reveal-in" : "") + (peek ? " peek" : "");
-  return html`<div class=${cls}>${card.slice(0, -1) + symbol}</div>`;
+// A figure that is as large as its box allows: the stylesheet needs to know how long it is.
+const Figure = ({ n }) => html`<b class="fit" style=${`--chars:${chips(n).length}`}>${chips(n)}</b>`;
+
+// ---------- cards ----------
+
+// The suits carry U+FE0E, which keeps phones from drawing them as emoji.
+const SUITS = {
+  c: ["♣\uFE0E", "clubs"], d: ["♦\uFE0E", "diamonds"], h: ["♥\uFE0E", "hearts"], s: ["♠\uFE0E", "spades"],
+};
+const RANKS = { T: "10", J: "Jack", Q: "Queen", K: "King", A: "Ace" };
+
+// card is a server card string like "Ah", or null for a face-down card. reveal animates it onto the felt; plus marks
+// a player's plus card; peek marks a card seen by a rabbit hunt, which must not read as part of the board.
+export function Card({ card, reveal, peek, plus }) {
+  if (card === null) return html`<div class="card back" role="img" aria-label="Face-down card"></div>`;
+  const rank = card.slice(0, -1);
+  const [symbol, suit] = SUITS[card.slice(-1)] || ["?", "?"];
+  const cls = `card ${suit}` + (reveal ? " reveal-in" : "") + (plus ? " plus" : "") + (peek ? " peek" : "");
+  return html`
+    <div class=${cls} role="img" aria-label=${`${RANKS[rank] || rank} of ${suit}${plus ? ", the plus card" : ""}`}>
+      <span>${rank === "T" ? "10" : rank}</span><span class="pip">${symbol}</span></div>`;
 }
 
 export const cardList = (cards, reveal) =>
   cards.map((card, i) => html`<${Card} key=${`${i}${card}`} card=${card} reveal=${reveal} />`);
 
-// Seat i of n around the oval. Clamped so the 3 and 9 o'clock seats stay on the felt. (Below 640px the
-// stylesheet ignores this and lays the seats out in a grid.)
-function seatPosition(i, n) {
-  const angle = (i / n) * 2 * Math.PI - Math.PI / 2;
-  const left = 50 + 46 * Math.cos(angle);
-  const top = 50 + 42 * Math.sin(angle);
-  return `left: clamp(0px, calc(${left}% - 65px), calc(100% - 150px)); top: calc(${top}% - 30px)`;
+/** A player's own cards: the third is the plus card. */
+export const holeCards = (cards, reveal) =>
+  cards.map((card, i) => html`<${Card} key=${`${i}${card}`} card=${card} reveal=${reveal} plus=${i === 2} />`);
+
+// ---------- the table ----------
+// One set of markup for all three table pictures (large, small, off). The stylesheet arranges it by
+// <html data-table>, so changing the picture never disturbs a hand or a replay.
+
+/** Where n seats sit in the pictures: the first at the bottom, then clockwise, which is the order of play.
+ *  c and s place a seat on an oval. col (-1 left, 0 middle, 1 right) and row (-1 top to 1 bottom) are for a screen too
+ *  narrow for that: two columns of seats, and one between them at the top when the number is odd. */
+export function spots(n) {
+  const side = Math.floor((n - 1) / 2);
+  const reach = side > 2 ? 1 : 0.6; // two to a side sit away from the corners
+  const row = (i) => (side < 2 ? 0 : reach * (1 - (2 * i) / (side - 1)));
+  return Array.from({ length: n }, (_, i) => {
+    const angle = Math.PI * (0.5 + (2 * i) / n);
+    let col = 0;
+    let at = i === 0 ? 1 : -1;
+    if (i >= 1 && i <= side) [col, at] = [-1, row(i - 1)];
+    else if (i >= n - side) [col, at] = [1, row(n - 1 - i)];
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    // Seats are wider than high: the ones at the two ends move apart, so that neighbours never touch.
+    return { c, s, y: Math.sign(s) * Math.abs(s) ** 0.7, col, row: at };
+  });
 }
 
-function Seat({ seat, label, style }) {
-  const cls = "seat"
+const DEALER = "dealer"; // in felt.light: the cards are coming
+
+// The light of the large picture sits on the inner edge of its seat: beside the seats at the ends, below the ones at the
+// top, above the ones at the bottom and nearer the middle, and at the lower corner of a seat in the middle of the top,
+// which has the dealer under it. In columns it sits on the seat's inner top corner, or the lower one for a seat that is level with the board,
+// and under the seat at the top.
+function spotStyle({ c, s, y, col, row }) {
+  const top = Math.abs(c) < 0.1 && s < 0;
+  const end = Math.abs(c) > 0.8;
+  const beside = top ? 1 : end ? -Math.sign(c) : s > 0 ? -0.5 * Math.sign(c) : 0;
+  const under = top ? 0.6 : end ? 0 : s < 0 ? 1 : -1;
+  const below = col === 0 ? row < 0 : row === 0;
+  return `--c:${c.toFixed(3)};--s:${s.toFixed(3)};--oval-y:${y.toFixed(3)};--in-x:${beside};--in-y:${under};`
+    + `--col:${col};--row:${row.toFixed(3)};--in-col:${-col};--in-row:${below ? 1 : -1}`;
+}
+
+// The "action on" light: on the seat to act, on the dealer when cards are due, on the winners at the end. The words
+// beside the buttons and on the seats always say the same.
+function Lights({ light, places }) {
+  if (light === DEALER) return html`<span key="0" class="lamp at-dealer"></span>`;
+  return light.filter((id) => places[id]).map((id, i) =>
+    html`<span key=${i} class=${"lamp" + (places[id].mine ? " at-you" : "")} style=${spotStyle(places[id])}></span>`);
+}
+
+function SmallPicture({ seats, light, places }) {
+  if (!seats.length) return null;
+  return html`
+    <span class="small-picture" aria-hidden="true">
+      <span class="rail"></span><span class="deck"></span>
+      ${seats.map((seat) => html`<span key=${seat.id} class=${"dot" + (seat.folded ? " folded" : "")}
+                                       style=${spotStyle(places[seat.id])}></span>`)}
+      <${Lights} light=${light} places=${places} />
+    </span>`;
+}
+
+// "Two Pair, Queens and Jacks": a small box in the large picture has room for the first part only. The winning hand is
+// also given in full beside the picture, and every hand in the history.
+function HandName({ text }) {
+  const [kind, ...rest] = text.split(/(?=, )/);
+  return html`<div class="showdown-desc">${kind}<span class="ranks">${rest.join("")}</span></div>`;
+}
+
+function Seat({ seat, label, place, cls }) {
+  const shown = seat.cards.some((card) => card !== null);
+  const lit = seat.active || seat.winner;
+  const classes = "seat" + (cls ? ` ${cls}` : "")
     + (seat.you ? " you" : "")
     + (seat.active ? " active" : "")
     + (seat.folded ? " folded" : "")
-    + (seat.winner ? " showdown-winner" : "");
+    + (seat.winner ? " showdown-winner" : "")
+    + (lit ? " lit" : "")
+    + (shown ? " shown" : "");
   return html`
-    <div class=${cls} data-player-id=${seat.id} style=${style}>
-      <div class="name">${label + (seat.you ? " (you)" : "")}${
-        seat.allIn && html`<span class="badge allin">all-in</span>`}${
-        seat.wins && html`<span class="badge win">wins</span>`}</div>
-      ${seat.stack !== undefined && html`<div class="stack">Stack: ${seat.stack}</div>`}
-      ${seat.bet > 0 && html`<div class="bet">Bet: ${seat.bet}</div>`}
-      <div class="cards">${cardList(seat.cards, seat.reveal)}</div>
-      ${seat.description !== null && html`<div class="showdown-desc">${seat.description}</div>`}
+    <div class=${classes} data-player-id=${seat.id} style=${spotStyle(place)}>
+      <div class="seat-in">
+        <div class="name"><span>${label}</span>${seat.you && " (you)"}</div>
+        ${seat.stack !== undefined && html`<div class="stack"><span class="unseen">Stack: </span><${Figure} n=${seat.stack} /></div>`}
+        <div class="state">
+          ${seat.active && !seat.you && html`<span>To act</span>`}
+          ${seat.bet > 0 && html`<span class="bet">Bet ${chips(seat.bet)}</span>`}
+          ${seat.folded && html`<span>Folded</span>`}
+          ${seat.allIn && html`<span class="badge allin">All in</span>`}
+          ${seat.wins && html`<span class="badge win">Wins</span>`}
+        </div>
+        <div class="cards">
+          ${seat.you ? holeCards(seat.cards, seat.reveal) : shown ? holeCards(seat.cards, seat.reveal) : cardList(seat.cards)}
+          ${seat.you && seat.cards.length === 2 && html`<div class="slot">Plus card</div>`}
+        </div>
+        ${seat.description !== null && html`<${HandName} text=${seat.description} />`}
+      </div>
     </div>`;
 }
 
-function Felt({ felt, names }) {
+function Board({ id, cards, reveal, peek, pot, line, empty }) {
+  const missing = empty ? 0 : Math.max(0, 5 - cards.length - (peek ? 1 : 0));
   return html`
-    <div class="table-wrap">
-      <div class="felt">
-        <div class="seats" id="seats">
-          ${felt.seats.map((seat, i) => html`
-            <${Seat} key=${seat.id} seat=${seat} label=${nameOf(names, seat.id)}
-                     style=${seatPosition(i, felt.seats.length)} />`)}
-        </div>
-        <div class="board">
-          <div class="community-cards" id="community-cards">${cardList(felt.board, felt.boardReveal)}</div>
-          <div class="pot-line" id="pot-line">${felt.potLine}</div>
+    <div class="board">
+      <div class="community-cards" id=${id}>
+        ${cardList(cards, reveal)}
+        ${peek && html`<${Card} key="peek" card=${peek} peek=${true} />`}
+        ${Array.from({ length: missing }, (_, i) => html`<div key=${`slot${i}`} class="slot"></div>`)}
+      </div>
+      ${pot !== null && html`<div class="pot"><span class="pot-label">Pot</span> <${Figure} n=${pot} /></div>`}
+      ${line}
+    </div>`;
+}
+
+/** The table and, below it, the viewer's own cards beside `children` (whose turn it is, and the buttons).
+ *  `light` is felt.light; `label` names a seat. */
+export function Table({ id, boardId, seats, light, label, board, seatClass, children }) {
+  // Everyone else in the order they act after the viewer.
+  const mine = seats.findIndex((seat) => seat.you);
+  const around = mine < 0 ? seats : [...seats.slice(mine), ...seats.slice(0, mine)];
+  const others = mine < 0 ? around : around.slice(1);
+  const at = spots(around.length);
+  const places = Object.fromEntries(around.map((seat, i) => [seat.id, { ...at[i], mine: seat.you }]));
+  const draw = (seat) =>
+    html`<${Seat} key=${seat.id} seat=${seat} label=${label(seat.id)} place=${places[seat.id]} cls=${seatClass} />`;
+  return html`
+    <div class="play" id=${id}>
+      <div class="felt" style=${`--others:${others.length};--rows:${Math.max(2, Math.floor((around.length - 1) / 2))}`}>
+        ${seats.length > 0 && html`<span class="rail"></span>`}
+        <div class="others" hidden=${!others.length}>${others.map(draw)}</div>
+        <${Board} id=${boardId} empty=${!seats.length} ...${board} />
+        ${seats.length > 0 && html`<span class="dealer-spot" aria-hidden="true">Dealer</span>`}
+        ${mine >= 0 && html`<span class="you-spot" aria-hidden="true">You</span>`}
+        <${Lights} light=${light} places=${places} />
+      </div>
+      <div class="you-row">
+        ${mine >= 0 && draw(around[0])}
+        <div class="move">
+          ${children(html`<${SmallPicture} seats=${around} light=${light} places=${places} />`)}
         </div>
       </div>
     </div>`;
+}
+
+function LiveTable({ store, on }) {
+  const { felt, names } = store;
+  return html`
+    <${Table} id="seats" boardId="community-cards" seats=${felt.seats} light=${felt.light}
+              label=${(id) => nameOf(names, id)}
+              board=${{
+                cards: felt.board, reveal: felt.boardReveal, pot: felt.pot,
+                line: html`<div class="pot-line" id="pot-line">${felt.potLine}</div>`,
+              }}>
+      ${(picture) => html`
+        <div class="say">
+          ${picture}
+          <div id="turn-hint" role="status">
+            <h2>${felt.say}</h2>
+            ${" "}<p>${felt.figure > 0 && html`<b class="number">${chips(felt.figure)}</b> `}${felt.detail}</p>
+          </div>
+        </div>
+        <div class="actions" id="actions"><${Controls} controls=${felt.controls} on=${on} /></div>`}
+    </${Table}>`;
 }
 
 // The finished hand before this one. The rabbit hunt offer sits here, not with the live actions: the next hand is
@@ -85,7 +220,7 @@ function Banner({ hand, names, on }) {
     ? ` — that hand's board: ${hand.community_cards.join(" ")}` : "";
   return html`
     <div id="last-hand-banner" class="visible">
-      ${title + ": "}<span class="winners">${winnersText(hand, names) || "no payout"}</span>${board}
+      ${title + ": "}<span class="winners">${winnersText(hand, names) || "no payout"}</span><span class="banner-board">${board}</span>
       ${hand.rabbit_hunt_eligible && html`
         <button key=${`rabbit${hand.hand_number}`} class="secondary" onClick=${on.rabbitHunt}
                 title="Reveals the river from the previous hand -- not the hand in progress below.">Rabbit hunt that fold</button>`}
@@ -94,22 +229,43 @@ function Banner({ hand, names, on }) {
     </div>`;
 }
 
-// The buttons for this player's turn. Each button's key carries its label, so one whose meaning changes under a
-// finger is replaced rather than relabelled, and the tap is lost instead of doing something else.
-function TurnButtons({ legal, toCall, on }) {
-  const amount = createRef();
-  const sized = legal.includes("BET") || legal.includes("RAISE");
+// ---------- the buttons ----------
+
+const SIZE_NAMES = { min: "Min", half: "Half pot", pot: "Pot", all: "All in" };
+
+// A main button: what it does, and the chips it takes in the larger figure.
+function Main({ label, amount, note, cls, disabled, onClick }) {
+  const words = amount === undefined ? label : `${label} ${chips(amount)}`;
   return html`
-    ${legal.map((action) => {
-      const label = action === "CALL" && toCall ? `call ${toCall}` : action.replace("_", " ").toLowerCase();
-      const click = action === "BET" || action === "RAISE"
-        ? () => on.act(action, parseInt(amount.current.value || "0", 10))
-        : () => on.act(action);
-      return html`<button key=${`${action} ${label}`} class=${action === "FOLD" ? "danger" : undefined}
-                          onClick=${click}>${label}</button>`;
-    })}
-    ${sized && html`<input key="amount" ref=${amount} type="number" min="0"
-                           placeholder=${legal.includes("RAISE") ? "raise to" : "amount"} />`}`;
+    <button class=${cls} disabled=${disabled} onClick=${onClick}><span class="main-in fit" style=${`--chars:${words.length}`}>
+      <span>${label}</span>${amount !== undefined && html` <${Figure} n=${amount} />`}${note && html` <small>${note}</small>`}
+    </span></button>`;
+}
+
+// The buttons for this player's turn. The keys of Fold, Check and Call carry their label, so one whose meaning changes
+// under a finger is replaced rather than relabelled, and the tap is lost instead of doing something else. The raise
+// button only changes when the player picks another size.
+function TurnButtons({ turn, on }) {
+  const { legal, toCall, short, raise } = turn;
+  const plain = legal.filter((action) => ["FOLD", "CHECK", "CALL"].includes(action));
+  return html`
+    <div class="main-buttons">
+      ${plain.map((action) => (action === "CALL"
+        ? html`<${Main} key=${`CALL ${toCall}`} label="Call" amount=${toCall} note=${short && "all in"} onClick=${() => on.act(action)} />`
+        : html`<${Main} key=${action} cls=${action === "FOLD" ? "secondary danger" : undefined}
+                        label=${action === "FOLD" ? "Fold" : "Check"} onClick=${() => on.act(action)} />`))}
+      ${raise && html`
+        <${Main} key=${raise.kind} cls="secondary raise" label=${raise.label} amount=${raise.amount} disabled=${!raise.ok}
+                 onClick=${on.raise} />`}
+    </div>
+    ${raise && html`
+      <div class="sizes" role="group" aria-label="How much">
+        ${Object.entries(SIZE_NAMES).map(([size, name]) => html`
+          <button key=${size} type="button" class="secondary" aria-pressed=${turn.size === size ? "true" : "false"}
+                  onClick=${() => on.pickSize(size)}>${name}</button>`)}
+        <input key="amount" type="number" inputmode="numeric" min=${raise.least} aria-label="Another amount"
+               placeholder="Amount" value=${turn.typed} onInput=${(e) => on.typeAmount(e.currentTarget.value)} />
+      </div>`}`;
 }
 
 function Controls({ controls, on }) {
@@ -121,11 +277,12 @@ function Controls({ controls, on }) {
   }
   if (controls.kind === "turn") {
     // Keyed by the betting situation, so an amount typed for one decision is not left in the box for the next.
-    return html`<${TurnButtons} key=${controls.situation} legal=${controls.legal} toCall=${controls.toCall}
-                                on=${on} />`;
+    return html`<${TurnButtons} key=${controls.situation} turn=${controls} on=${on} />`;
   }
   return null;
 }
+
+// ---------- before the game ----------
 
 // Seats this browser took and can take back: after closing the tab, or from a second one.
 function SavedSeats({ hidden, seats, on }) {
@@ -209,7 +366,7 @@ function Lobby({ hidden, store, on }) {
     <section class="panel" id="lobby-panel" hidden=${hidden}>
       <h2>Table <span id="lobby-table-id">${store.tableId}</span></h2>
       <p>Share this table's id with another browser tab or player so they can join before you start.</p>
-      <p>Seated: <span id="lobby-seated">${store.seated}</span> / <span id="lobby-max">${store.maxSeats}</span></p>
+      <p class="seated">Seated: <b class="number"><span id="lobby-seated">${store.seated}</span> / <span id="lobby-max">${store.maxSeats}</span></b></p>
       <p class="hint" id="lobby-tables" hidden=${!(store.tableSize < store.maxSeats)}>Tables of ${store.tableSize}: a
         second table needs more than ${store.tableSize} players to have joined before the start.</p>
       <button id="btn-start-table" onClick=${on.startTable}>Start table</button>
@@ -244,18 +401,16 @@ export function App({ store, on }) {
       <${Banner} hand=${store.lastHand} names=${store.names} on=${on} />
       <p class="hint" id="table-line" hidden=${!store.tableLine}>${store.tableLine}</p>
       <${Switcher} tables=${store.tables} busy=${store.felt.controls.kind === "skip"} on=${on} />
-      <${Felt} felt=${store.felt} names=${store.names} />
-      <div class="panel">
-        <h2>Your move</h2>
-        <div class="actions" id="actions"><${Controls} controls=${store.felt.controls} on=${on} /></div>
-        <p class="hint" id="turn-hint">${store.felt.hint}</p>
-      </div>
-      <div class="panel spaced">
+      <${LiveTable} store=${store} on=${on} />
+      <div class="panel" id="activity">
         <h2>Table activity <a id="stats-link" class="stats-link" target="_blank" rel="noopener" href=${stats}>Table stats ↗</a></h2>
         <div id="log">${store.log.map((line, i) => html`<div key=${store.log.length - i}>${line}</div>`)}</div>
       </div>
       <${History} store=${store} on=${on} />
-      <p class="spaced"><button class="secondary" id="btn-leave-table" onClick=${on.leave}
-          title="This browser keeps your seat: you can take it back from the start page.">Back to the start page</button></p>
+      <p class="after-table">
+        <button class="secondary" id="btn-leave-table" onClick=${on.leave}
+                title="This browser keeps your seat: you can take it back from the start page.">Back to the start page</button>
+        <a href="strategy.html" target="_blank" rel="noopener">Strategy Guide ↗</a>
+      </p>
     </section>`;
 }

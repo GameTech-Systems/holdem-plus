@@ -10,6 +10,7 @@ import { createReveal } from "./reveal.js";
 import { App, nameOf, winnersText, tableName } from "./views.js";
 import { createSeatMemory } from "./seats.js";
 import { createDemo } from "./demo.js";
+import { betSizes, raiseAction } from "./sizes.js";
 
 const params = new URLSearchParams(window.location.search);
 const API_BASE = params.get("api") || window.location.origin;
@@ -55,9 +56,13 @@ const store = {
     seats: [], // see seatFrom()
     board: [],
     boardReveal: false,
-    potLine: "",
+    pot: null, // chips in the middle; null shows none
+    potLine: "", // the small line under it
+    light: [], // the seats the "action on" light is on, or "dealer" while cards are coming
+    say: "", // whose turn it is, or what is being shown
+    figure: 0, // the amount to call, when there is one, and
+    detail: "", // the words after it
     controls: { kind: "none" }, // or "turn", "skip", "again"
-    hint: "",
   },
 };
 const felt = store.felt;
@@ -73,6 +78,7 @@ const root = document.getElementById("app");
 root.replaceChildren();
 
 function draw() {
+  document.documentElement.dataset.screen = store.screen; // the stylesheet clears the top of the page for a game
   render(h(App, { store, on }), root);
 }
 
@@ -321,7 +327,9 @@ function watch(table) {
   felt.seats = [];
   felt.board = [];
   felt.controls = { kind: "none" };
-  felt.potLine = felt.hint = `Going to ${tableName(table)}\u2026`;
+  felt.pot = null;
+  felt.potLine = "";
+  says(`Going to ${tableName(table)}\u2026`);
   reveal.feltCleared();
   draw();
   connectSocket();
@@ -439,6 +447,10 @@ function exitDemo() {
 
 // ---------- drawing a state ----------
 
+function says(say, detail = "", figure = 0) {
+  Object.assign(felt, { say, detail, figure });
+}
+
 /** Every state from the server comes through here. */
 function receive(state) {
   if (state.display_names) Object.assign(store.names, state.display_names);
@@ -533,15 +545,17 @@ function showLive(state) {
   if (!hand) {
     felt.board = [];
     felt.seats = [];
+    felt.light = [];
+    felt.pot = null;
+    felt.potLine = "";
     reveal.feltCleared();
     if (state.status === "complete") {
       const champions = Object.entries(state.places || {})
         .filter(([, place]) => place === 1).map(([pid]) => nameOf(store.names, pid));
-      felt.potLine = "Tournament complete.";
-      felt.hint = "Tournament complete" + (champions.length === 1 ? `: ${champions[0]} has all the chips.` : ".");
+      says("Tournament complete", champions.length === 1 ? `${champions[0]} has all the chips.` : "");
       felt.controls = { kind: "again" };
     } else {
-      felt.potLine = felt.hint = "Waiting for the next hand...";
+      says("Waiting for the next hand\u2026");
       felt.controls = { kind: "none" };
     }
     return;
@@ -549,47 +563,111 @@ function showLive(state) {
 
   felt.board = hand.community_cards || [];
   felt.seats = hand.players.map((p) => seatFrom(p, hand));
-  felt.potLine = hand.is_complete
-    ? `Hand complete. Pot: ${hand.pot_total}`
-    : `Blinds ${hand.small_blind}/${hand.big_blind} · Pot: ${hand.pot_total}`;
+  felt.pot = hand.pot_total;
+  felt.potLine = hand.is_complete ? "Hand complete" : `Blinds ${hand.small_blind}/${hand.big_blind}`;
   reveal.liveHandShown({ handNumber: hand.hand_number, table: state.viewing_table, communityCount: felt.board.length });
   showTurn(hand);
 }
 
 function showTurn(hand) {
+  const before = felt.controls;
   felt.controls = { kind: "none" };
+  felt.light = hand.current_actor ? [hand.current_actor] : felt.seats.filter((s) => s.wins).map((s) => s.id);
   // The server deals the next hand in the same request that ends one, so a live hand is not normally complete;
   // the finished hand is the banner's business.
   if (hand.is_complete) {
-    felt.hint = "Waiting for the next hand to be dealt...";
+    says("Waiting for the next hand to be dealt\u2026");
     return;
   }
 
   const me = (hand.players || []).find((p) => p.player_id === store.playerId);
-  const toCall = Math.max(0, (hand.current_bet || 0) - (me ? me.bet_this_street : 0));
-  const betNote = hand.current_bet
-    ? ` Current bet: ${hand.current_bet}${toCall ? ` (${toCall} to call)` : ""}.`
-    : "";
+  const owed = me && !me.folded ? Math.max(0, hand.current_bet - me.bet_this_street) : 0;
+  const toCall = me ? Math.min(owed, me.stack) : 0;
 
   if (hand.current_actor !== store.playerId) {
-    felt.hint = (hand.current_actor
-      ? `Waiting on ${nameOf(store.names, hand.current_actor)}...`
-      : "Waiting...") + betNote;
+    const bet = hand.current_bet ? `Current bet ${hand.current_bet}${toCall ? `, ${toCall} to call` : ""}` : "";
+    says(hand.current_actor ? `Waiting on ${nameOf(store.names, hand.current_actor)}` : "Waiting\u2026", bet);
     return;
   }
 
-  felt.hint = "Your turn." + betNote;
+  says("Your turn", toCall ? "to call" : "Nothing to call", toCall);
+  const legal = hand.legal_actions || [];
+  const situation = `${hand.hand_number} ${felt.board.length} ${hand.current_bet}`;
+  const kept = before.kind === "turn" && before.situation === situation; // the same decision, sent again
   felt.controls = {
     kind: "turn",
-    legal: hand.legal_actions || [],
+    legal,
     toCall,
-    situation: `${hand.hand_number} ${felt.board.length} ${hand.current_bet}`,
+    short: owed >= me.stack, // calling takes every chip
+    situation,
+    mine: me.bet_this_street,
+    kindOfRaise: ["RAISE", "BET"].find((action) => legal.includes(action)),
+    verb: hand.current_bet ? "Raise to" : "Bet",
+    sizes: betSizes({
+      currentBet: hand.current_bet,
+      minRaise: hand.min_raise || hand.big_blind,
+      pot: hand.pot_total,
+      toCall,
+      mine: me.bet_this_street,
+      stack: me.stack,
+    }),
+    size: kept ? before.size : "min", // one of sizes, or null when an amount has been typed
+    typed: kept ? before.typed : "",
   };
+  sizeRaise();
+}
+
+/** The raise button for the size chosen. */
+function sizeRaise() {
+  const turn = felt.controls;
+  turn.raise = null;
+  if (!turn.kindOfRaise) return;
+  const { sizes } = turn;
+  const to = Math.min(sizes.all, turn.size ? sizes[turn.size] : parseInt(turn.typed, 10) || 0);
+  const ok = to >= sizes.min;
+  turn.raise = {
+    kind: turn.kindOfRaise,
+    least: sizes.min,
+    ok,
+    to,
+    label: !ok ? "At least" : to >= sizes.all ? "All in" : turn.verb,
+    amount: ok ? to : sizes.min,
+  };
+}
+
+function pickSize(size) {
+  if (felt.controls.kind !== "turn") return;
+  Object.assign(felt.controls, { size, typed: "" });
+  sizeRaise();
+  draw();
+}
+
+function typeAmount(typed) {
+  if (felt.controls.kind !== "turn") return;
+  Object.assign(felt.controls, { size: typed ? null : "min", typed });
+  sizeRaise();
+  draw();
+}
+
+function raise() {
+  const turn = felt.controls;
+  if (turn.kind === "turn" && turn.raise && turn.raise.ok) act(...raiseAction(turn.raise.kind, turn.raise.to, turn));
 }
 
 // ---------- hand reveal ----------
 // Plays back, on the felt, whatever this client did not watch happen live in a hand that just finished.
 // reveal.js decides when, in what order and how fast; these functions draw.
+
+/** The end of a hand in words: who won, and with what. */
+function wonBy(hand, winnerIds) {
+  const [first] = winnerIds;
+  if (winnerIds.length !== 1) {
+    return [`${winnerIds.map((pid) => nameOf(store.names, pid)).join(" and ")} win`, winnersText(hand, store.names)];
+  }
+  const won = hand.payouts[first];
+  return [first === store.playerId ? `You win ${won}` : `${nameOf(store.names, first)} wins ${won}`,
+    (hand.hand_descriptions || {})[first] || ""];
+}
 
 const seatOf = (playerId) => felt.seats.find((s) => s.id === playerId);
 
@@ -619,7 +697,9 @@ const reveal = createReveal({
 
     begin(hand) {
       felt.controls = { kind: "skip" };
-      felt.hint = "Showing how that hand played out\u2026";
+      felt.light = "dealer";
+      says("The replay");
+      felt.pot = Object.values(hand.payouts || {}).reduce((sum, amount) => sum + amount, 0);
       felt.potLine = `Hand #${hand.hand_number || ""} \u2014 here's how it played out`;
 
       // The felt still shows the last live moment before the final action: clear who was to act and the bets,
@@ -641,11 +721,15 @@ const reveal = createReveal({
         const seat = seatOf(pid);
         if (seat) dealTo(seat, cards);
       }
+      felt.light = "dealer";
+      says(Object.values(cardsByPlayer).some((cards) => cards.length > 2) ? "The plus cards" : "All in: cards up");
       draw();
     },
 
     showBoard(cards) {
       dealBoard(cards);
+      felt.light = "dealer";
+      says({ 3: "The flop", 4: "The turn", 5: "The river" }[cards.length] || "The board");
       draw();
     },
 
@@ -659,6 +743,8 @@ const reveal = createReveal({
         seat.winner = winnerIds.includes(pid);
         seat.wins = seat.wins || seat.winner;
       }
+      felt.light = winnerIds;
+      says(...wonBy(hand, winnerIds));
       draw();
     },
 
@@ -677,6 +763,9 @@ const on = {
   joinTable,
   startTable,
   act,
+  pickSize,
+  typeAmount,
+  raise,
   rabbitHunt,
   skip: () => reveal.skip(),
   newGame,

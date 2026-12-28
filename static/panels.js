@@ -3,7 +3,8 @@
 
 import { h } from "./vendor/preact.js";
 import htm from "./vendor/htm.js";
-import { Card, cardList, nameOf, winnersText, tableName } from "./views.js";
+import { Table, cardList, holeCards, nameOf, winnersText, tableName } from "./views.js";
+import { demoPots, demoSays } from "./demo.js";
 
 const html = htm.bind(h);
 
@@ -20,7 +21,8 @@ function HistoryRow({ label, win, children }) {
     </div>`;
 }
 
-const HistoryCards = ({ cards }) => html`<span class="history-cards">${cardList(cards)}</span>`;
+const HistoryCards = ({ cards, own }) =>
+  html`<span class="history-cards">${own ? holeCards(cards) : cardList(cards)}</span>`;
 
 // ---------- demo ----------
 
@@ -36,15 +38,18 @@ export function DemoTeaser({ hidden, hint, on }) {
     </section>`;
 }
 
-function DemoSeat({ player, actor }) {
-  const cls = "demo-seat" + (player.folded ? " folded" : "") + (player.player_id === actor ? " acting" : "");
-  return html`
-    <div class=${cls}>
-      <div class="name">${player.player_id + (player.all_in ? " (all-in)" : "")}</div>
-      <div class="stack">Stack: ${player.stack}</div>
-      <div class="cards">${cardList(player.hole_cards || [])}</div>
-    </div>`;
-}
+const demoSeat = (player, event) => ({
+  id: player.player_id,
+  active: player.player_id === event.actor,
+  folded: player.folded,
+  allIn: player.all_in,
+  winner: !!(event.payouts || {})[player.player_id],
+  wins: !!(event.payouts || {})[player.player_id],
+  stack: player.stack,
+  bet: 0,
+  cards: player.hole_cards || [],
+  description: null,
+});
 
 // A finished showcase hand, kept so its story does not vanish when the next one starts.
 function DemoPast({ hand, number }) {
@@ -62,7 +67,7 @@ function DemoPast({ hand, number }) {
         ${result && result.community_cards.length > 0 && html`
           <${HistoryRow} label="Board"><${HistoryCards} cards=${result.community_cards} /></${HistoryRow}>`}
         ${(result ? result.players : []).filter((p) => p.hole_cards && p.hole_cards.length).map((p) => html`
-          <${HistoryRow} key=${p.player_id} label=${p.player_id}><${HistoryCards} cards=${p.hole_cards} /></${HistoryRow}>`)}
+          <${HistoryRow} key=${p.player_id} label=${p.player_id}><${HistoryCards} own cards=${p.hole_cards} /></${HistoryRow}>`)}
         ${rabbit && html`<${HistoryRow} label="Rabbit hunt"><span>${rabbit.narration}</span></${HistoryRow}>`}
         <div class="history-row"><span class="history-label">Play-by-play</span></div>
         <div class="demo-log short"><${Lines} events=${hand.events} /></div>
@@ -73,6 +78,8 @@ function DemoPast({ hand, number }) {
 export function Demo({ demo, on }) {
   if (!demo) return null;
   const event = demo.event || {};
+  const { say, light } = demoSays(demo.event);
+  const pot = demo.event ? demoPots(demo.hand)[demo.shown.length - 1] : null;
   return html`
     <section class="panel" id="demo-panel">
       <div class="demo-head">
@@ -83,13 +90,11 @@ export function Demo({ demo, on }) {
         </div>
       </div>
       <p class="demo-summary" id="demo-hand-summary">${demo.hand ? demo.hand.summary : ""}</p>
-      <div class="community-cards" id="demo-community">
-        ${cardList(event.community_cards || [])}
-        ${event.revealed_card && html`<${Card} key="peek" card=${event.revealed_card} peek=${true} />`}
-      </div>
-      <div class="demo-seats" id="demo-seats">
-        ${(event.players || []).map((p) => html`<${DemoSeat} key=${p.player_id} player=${p} actor=${event.actor} />`)}
-      </div>
+      <${Table} id="demo-seats" boardId="demo-community" seatClass="demo-seat" label=${(id) => id} light=${light}
+                seats=${(event.players || []).map((p) => demoSeat(p, event))}
+                board=${{ cards: event.community_cards || [], peek: event.revealed_card, pot }}>
+        ${(picture) => html`<div class="say">${picture}<p class="demo-say">${say}</p></div>`}
+      </${Table}>
       <div class="demo-log" id="demo-log" ref=${followNewest()}>
         <${Lines} events=${demo.shown} />
         ${demo.done && html`<p class="demo-done">That's the demo — pull up a seat below to play a real hand.</p>`}
@@ -124,7 +129,7 @@ function HistoryEntry({ hand, names, several }) {
         ${Object.entries(hand.revealed_hands || {}).map(([pid, cards]) => html`
           <${HistoryRow} key=${pid} label=${nameOf(names, pid)} win=${(hand.payouts || {})[pid] > 0}>
             <span class="history-shown">
-              <${HistoryCards} cards=${cards} />
+              <${HistoryCards} own cards=${cards} />
               <span class="history-hand-desc">${(hand.hand_descriptions || {})[pid]}</span>
             </span>
           </${HistoryRow}>`)}
