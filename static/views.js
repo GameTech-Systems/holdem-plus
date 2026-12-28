@@ -1,6 +1,6 @@
 // The table client's markup. It draws from the store app.js keeps: nothing here talks to the server or holds
-// state of its own, so a redraw is always safe. Element ids and classes that legacy/index.html also has are the ones
-// the client tests and tools/browser_pass.js read.
+// state of its own, so a redraw is always safe. The client tests and tools/browser_pass.js find things by their ids and
+// classes.
 
 import { h, createRef } from "./vendor/preact.js";
 import htm from "./vendor/htm.js";
@@ -246,16 +246,16 @@ function Main({ label, amount, note, cls, disabled, onClick }) {
 // under a finger is replaced rather than relabelled, and the tap is lost instead of doing something else. The raise
 // button only changes when the player picks another size.
 function TurnButtons({ turn, on }) {
-  const { legal, toCall, short, raise } = turn;
+  const { legal, toCall, short, raise, sent } = turn;
   const plain = legal.filter((action) => ["FOLD", "CHECK", "CALL"].includes(action));
   return html`
     <div class="main-buttons">
       ${plain.map((action) => (action === "CALL"
-        ? html`<${Main} key=${`CALL ${toCall}`} label="Call" amount=${toCall} note=${short && "all in"} onClick=${() => on.act(action)} />`
+        ? html`<${Main} key=${`CALL ${toCall}`} label="Call" amount=${toCall} note=${short && "all in"} disabled=${sent} onClick=${() => on.act(action)} />`
         : html`<${Main} key=${action} cls=${action === "FOLD" ? "secondary danger" : undefined}
-                        label=${action === "FOLD" ? "Fold" : "Check"} onClick=${() => on.act(action)} />`))}
+                        label=${action === "FOLD" ? "Fold" : "Check"} disabled=${sent} onClick=${() => on.act(action)} />`))}
       ${raise && html`
-        <${Main} key=${raise.kind} cls="secondary raise" label=${raise.label} amount=${raise.amount} disabled=${!raise.ok}
+        <${Main} key=${raise.kind} cls="secondary raise" label=${raise.label} amount=${raise.amount} disabled=${sent || !raise.ok}
                  onClick=${on.raise} />`}
     </div>
     ${raise && html`
@@ -301,7 +301,7 @@ function SavedSeats({ hidden, seats, on }) {
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 // The limits are demo_limits.py's: 30 players, 3 to 10 seats at a table of several.
-function SeveralTables({ multi, on, name }) {
+function SeveralTables({ multi, busy, on, name }) {
   const tables = Math.ceil(multi.players / multi.size);
   return html`
     <details class="join-row" id="several-tables">
@@ -322,7 +322,7 @@ function SeveralTables({ multi, on, name }) {
           </select>
         </div>
         <div>
-          <button id="btn-new-multi" onClick=${() => on.newTable(name.current.value, multi)}>New game</button>
+          <button id="btn-new-multi" disabled=${busy} onClick=${() => on.newTable(name.current.value, multi)}>New game</button>
         </div>
       </div>
       <p class="hint" id="multi-hint">${tables > 1
@@ -331,7 +331,7 @@ function SeveralTables({ multi, on, name }) {
     </details>`;
 }
 
-function Setup({ hidden, hint, multi, on }) {
+function Setup({ hidden, hint, multi, busy, on }) {
   const name = createRef();
   const joinId = createRef();
   return html`
@@ -343,7 +343,7 @@ function Setup({ hidden, hint, multi, on }) {
           <input type="text" id="display-name" ref=${name} placeholder="Guest" />
         </div>
         <div>
-          <button id="btn-new-table" onClick=${() => on.newTable(name.current.value)}>New table</button>
+          <button id="btn-new-table" disabled=${busy} onClick=${() => on.newTable(name.current.value)}>New table</button>
         </div>
       </div>
       <div class="row join-row">
@@ -352,11 +352,11 @@ function Setup({ hidden, hint, multi, on }) {
           <input type="text" id="join-table-id" ref=${joinId} placeholder="table id" />
         </div>
         <div>
-          <button class="secondary" id="btn-join-table"
+          <button class="secondary" id="btn-join-table" disabled=${busy}
                   onClick=${() => on.joinTable(name.current.value, joinId.current.value.trim())}>Join</button>
         </div>
       </div>
-      <${SeveralTables} multi=${multi} on=${on} name=${name} />
+      <${SeveralTables} multi=${multi} busy=${busy} on=${on} name=${name} />
       <p class="hint" id="setup-hint">${hint}</p>
     </section>`;
 }
@@ -369,7 +369,7 @@ function Lobby({ hidden, store, on }) {
       <p class="seated">Seated: <b class="number"><span id="lobby-seated">${store.seated}</span> / <span id="lobby-max">${store.maxSeats}</span></b></p>
       <p class="hint" id="lobby-tables" hidden=${!(store.tableSize < store.maxSeats)}>Tables of ${store.tableSize}: a
         second table needs more than ${store.tableSize} players to have joined before the start.</p>
-      <button id="btn-start-table" onClick=${on.startTable}>Start table</button>
+      <button id="btn-start-table" disabled=${store.busy} onClick=${on.startTable}>Start table</button>
       <p class="hint" id="lobby-hint">${store.lobbyHint}</p>
       <button class="secondary" id="btn-leave-lobby" onClick=${on.leave}>Back to the start page</button>
     </section>`;
@@ -394,7 +394,7 @@ export function App({ store, on }) {
     <${DemoTeaser} hidden=${!choosing} hint=${store.demoHint} on=${on} />
     <${Demo} demo=${atStart ? store.demo : null} on=${on} />
     <${SavedSeats} hidden=${!choosing} seats=${store.saved} on=${on} />
-    <${Setup} hidden=${!choosing} hint=${store.setupHint} multi=${store.multi} on=${on} />
+    <${Setup} hidden=${!choosing} hint=${store.setupHint} multi=${store.multi} busy=${store.busy} on=${on} />
     <p class="hint" id="resuming" hidden=${!store.resuming}>Taking your seat back…</p>
     <${Lobby} hidden=${store.screen !== "lobby"} store=${store} on=${on} />
     <section id="game-section" hidden=${store.screen !== "game"}>

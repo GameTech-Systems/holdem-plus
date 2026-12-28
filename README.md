@@ -29,13 +29,12 @@ demo_showcase.py            three scripted, deterministic showcase hands (GET /d
 api.py                      REST + WebSocket layer
 persistence.py              optional SQLite copy of the games, so a restart keeps them
 example_usage.py            runnable orchestrator example
-test_*.py                   385 tests (pytest)
+test_*.py                   393 tests (pytest)
 static/index.html, app.js   the demo table client (Preact, no build step), served at /app/; links to the Strategy Guide
 static/tokens.css           every colour, font, text size and spacing step of the four pages, in three looks
 static/look.js              the display settings: look, text size, table picture, four-colour cards
 static/fonts/               the fonts, served from here, with their licences
 static/reveal.js            when and in what order the client replays a finished hand (no DOM)
-static/legacy/              the previous client (vanilla JS), served at /app/legacy/ for one release
 tools/client_tests/         recorded game states, and the tests that play them through the client
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
 static/operator.html        the game on one page for poker rooms (rules, dealing, Rabbit Runner, math, links)
@@ -51,8 +50,8 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 385 passed
-bash sim/run_checks.sh client    # the table clients' tests, and that no words leave their boxes (needs Node 22 and
+bash sim/run_checks.sh py        # pytest: 393 passed
+bash sim/run_checks.sh client    # the table client's tests, and that no words leave their boxes (needs Node 22 and
                                  # Playwright with Chromium)
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
 python3 example_usage.py         # orchestrator demo, no network
@@ -106,7 +105,8 @@ different players). The landing page animates them and keeps a collapsible
 the reference bot essentially never does.
 
 **Hand history.** `GET /tables/<id>/hands` returns every hand at a table (most recent first, up to 500 retained),
-with board, payouts, revealed hands, folds, and any Rabbit Runner outcome. Unlike `last_hand` on `/state`, which
+with board, payouts, revealed hands, folds, and who bought Rabbit Runner (the card only for its buyer, asking
+with `player_id` and token). Unlike `last_hand` on `/state`, which
 describes only the latest hand, and `/analytics`, which is aggregate only, this is the per-hand log. `last_hand`
 carries a `hand_number` matching it, because its banner (and any rabbit-hunt offer) stays visible for the whole
 next hand.
@@ -120,6 +120,12 @@ headless Chromium (`tools/client_tests/`); **no person has watched it on the dep
 
 **Live bet visibility.** The live `hand` payload carries `current_bet`, `min_raise` (the least a bet or raise may
 add to it), `pot_total` and each player's `bet_this_street`, public to every viewer.
+
+**One press, one action.** `hand.turn` names the decision now open. An action sent with it is refused once the hand has
+moved on, so the second half of a double tap cannot fold the next hand. Without it an action is taken as before.
+
+**Losing the connection.** The table page opens a new WebSocket by itself and polls until that brings a state. If the
+server no longer has the table (a restart without `HOLDEM_PLUS_DB`), the page says that it has ended.
 
 **Analytics.** `GET /tables/<id>/analytics` returns hands/hour, average pot in big blinds, showdown frequency, the
 showdown category distribution and a same-evaluator standard-Hold'em baseline; `POST /tables/<id>/feedback`
@@ -155,5 +161,4 @@ To re-run everything: `bash sim/run_checks.sh sim`.
 
 Single-process: games live in memory (with an optional copy on disk), there is no auth beyond guest tokens, no
 action clock. The table client at `/app/` (Preact, no build step, no fork) keeps the seat
-across reloads. The client it replaced is at `/app/legacy/` for one release, then it is deleted; there a reload
-loses the seat.
+across reloads.

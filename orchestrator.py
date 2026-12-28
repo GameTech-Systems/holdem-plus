@@ -193,6 +193,8 @@ class Hand:
         self._fifth_street_card: Optional[Card] = None
         self._fold_street: Dict[str, Street] = {}
         self.rabbit_hunts: Dict[str, int] = {}
+        # How many decisions have been made: with the hand's number it names the one now open.
+        self.actions_taken = 0
         self.runout: List[RunoutStep] = []
         self.result: Optional[HandResult] = None
 
@@ -237,6 +239,7 @@ class Hand:
         round_.apply_action(Action(player_id, action_type, amount))
         if action_type == ActionType.FOLD:
             self._fold_street[player_id] = street_at_action
+        self.actions_taken += 1
         self._progress()
 
     def final_stacks(self) -> Dict[str, int]:
@@ -251,6 +254,11 @@ class Hand:
     def chips_behind(self, player_id: str) -> int:
         return self._player(player_id).stack
 
+    @property
+    def river_card(self) -> Optional[Card]:
+        """The river, dealt or not yet turned up. Hidden: show it only to someone entitled to it."""
+        return self._fifth_street_card
+
     def take_fee(self, player_id: str, amount: int) -> None:
         """Remove chips from a player's stack behind, outside the pot."""
         self._player(player_id).stack -= amount
@@ -258,11 +266,12 @@ class Hand:
     def is_eligible_for_rabbit_hunt(self, player_id: str) -> bool:
         """
         A player who folds on the turn (the 4th street card face up, the
-        river still face down) may pay one small blind to see the river.
-        Folding earlier is not eligible, and neither is folding on the
-        river: that card is already face up for everyone.
+        river still face down) may pay one small blind to see the river,
+        if the hand ended before it was turned up. Folding earlier is not
+        eligible. Neither is folding on the river, nor a turn fold in a hand
+        the others played to the river: that card is face up for everyone.
         """
-        return self._fold_street.get(player_id) == Street.TURN_BETTING
+        return self._fold_street.get(player_id) == Street.TURN_BETTING and len(self.community_cards) < 5
 
     def check_rabbit_hunt(self, player_id: str) -> None:
         """Raise OrchestratorError unless this player may use Rabbit Runner now."""
@@ -273,7 +282,7 @@ class Hand:
         if not self.is_eligible_for_rabbit_hunt(player_id):
             raise OrchestratorError(
                 f"{player_id} is not eligible for rabbit hunt "
-                f"(must have folded on the turn)"
+                f"(must have folded on the turn, with the river never turned up)"
             )
 
     def rabbit_hunt(self, player_id: str, chips: Optional[int] = None) -> List[Card]:

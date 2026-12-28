@@ -1,5 +1,4 @@
-// Plays the recorded fixtures through a table client and checks what appears, in what order and when. The client
-// is /app/ unless CLIENT_PATH says otherwise (run_checks.sh runs these against /app/legacy/ too).
+// Plays the recorded fixtures through the table client and checks what appears, in what order and when.
 //
 //   HOLDEM_PLUS_RATE_LIMITS=off node --test tools/client_tests/reveal.browser.test.js
 //
@@ -15,10 +14,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
-const CLIENT_PATH = process.env.CLIENT_PATH || '/app/';
 const fixture = (name) => require(`./fixtures/${name}.json`);
-
-const currentOnly = { skip: CLIENT_PATH === '/app/legacy/' && 'only the current client has this' };
 
 const STEP = 1400; // between two cards of a replay
 const SHOWDOWN = 2400; // how long the hands stay up
@@ -61,7 +57,7 @@ test.after(async () => {
 // ---------- what is on the screen ----------
 
 function snapshot() {
-  // Ten is "10♣" with a mark that keeps phones from drawing emoji; "T♣" in the old client.
+  // Ten is "10♣", with a mark that keeps phones from drawing emoji.
   const card = (el) => (el.classList.contains('back') ? 'back' : el.textContent.replace('10', 'T').replace('\uFE0E', ''));
   const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const banner = document.getElementById('last-hand-banner');
@@ -118,7 +114,7 @@ async function open(t, name, { look, ...options } = {}) {
   });
 
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
-  await page.goto(`${base}${CLIENT_PATH}`);
+  await page.goto(`${base}/app/`);
   await page.fill('#display-name', 'Ann');
   await page.click('#btn-new-table');
   await page.waitForSelector('#seats .seat');
@@ -391,7 +387,7 @@ function readLight() {
 }
 
 for (const picture of ['large', 'small', 'off']) {
-  test(`the light and the words follow a replay with the table picture ${picture}, and Skip works`, currentOnly, async (t) => {
+  test(`the light and the words follow a replay with the table picture ${picture}, and Skip works`, async (t) => {
     const table = await open(t, 'all_in', { look: { table: picture }, viewport: { width: 390, height: 844 } });
     const { fx, names, page } = table;
     const reveal = fx.reveal_at;
@@ -421,7 +417,7 @@ for (const picture of ['large', 'small', 'off']) {
     table.noErrors();
   });
 
-  test(`the winner badge is whole on a 390 px phone with the table picture ${picture}`, currentOnly, async (t) => {
+  test(`the winner badge is whole on a 390 px phone with the table picture ${picture}`, async (t) => {
     const table = await open(t, 'showdown', { look: { table: picture }, viewport: { width: 390, height: 844 } });
     for (let i = 1; i <= 8; i++) await table.push(i);
     const badges = await table.page.$$eval('#seats .badge.win', (all) => all.map((badge) => {

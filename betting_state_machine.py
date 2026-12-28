@@ -173,7 +173,10 @@ class BettingRound:
             return []
 
         to_call = self.current_bet - player.committed_this_street
-        may_raise = player_id not in self.raise_closed
+        # Nobody left to answer a raise when everyone else in the hand is all
+        # in: the extra chips would only come straight back.
+        may_raise = player_id not in self.raise_closed and any(
+            p is not player for p in self.players_who_can_still_act())
         actions = [ActionType.FOLD]
         if to_call == 0:
             actions.append(ActionType.CHECK)

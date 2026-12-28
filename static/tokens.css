@@ -1,6 +1,6 @@
 /* Every colour, font, text size, spacing step and touch size of the four pages: the table client, the table stats
    page, the Strategy Guide and the operator page. Each page loads this file first, then shared.css, and uses the
-   names below; to change the look, change the values here. (The old client in legacy/ keeps its own styles.)
+   names below; to change the look, change the values here.
 
    There are three looks. Daylight is the base: it is what the reading pages start with, and what every page prints
    with. Felt, which the table starts with, and Night replace its colours, fonts and corners on screen. look.js puts

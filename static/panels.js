@@ -1,5 +1,5 @@
 // Markup for the parts around the table: the scripted demo and the hand history. Like views.js it only draws from
-// the store. Element ids and classes match legacy/index.html's.
+// the store.
 
 import { h } from "./vendor/preact.js";
 import htm from "./vendor/htm.js";
@@ -135,9 +135,9 @@ function HistoryEntry({ hand, names, several }) {
           </${HistoryRow}>`)}
         ${folded.length > 0 && html`
           <${HistoryRow} label="Folded"><span>${folded.map((pid) => nameOf(names, pid)).join(", ")}</span></${HistoryRow}>`}
-        ${hand.rabbit_hunt && html`
-          <${HistoryRow} label="Rabbit hunt"><span>${nameOf(names, hand.rabbit_hunt.player_id)} paid ${
-            hand.rabbit_hunt.cost} to see ${hand.rabbit_hunt.river.join(", ")}</span></${HistoryRow}>`}
+        ${(hand.rabbit_hunts || []).map((bought) => html`
+          <${HistoryRow} key=${`rabbit ${bought.player_id}`} label="Rabbit hunt"><span>${nameOf(names, bought.player_id)} paid ${
+            bought.cost} to see the river${bought.river && `: ${bought.river.join(", ")}`}</span></${HistoryRow}>`)}
         ${pots.length > 1 && html`
           <${HistoryRow} label="Pots"><span>${pots.map((pot, i) => `${i === 0 ? "Main" : "Side"} pot ${pot.amount}: ${
             pot.winners.map((pid) => nameOf(names, pid)).join(" and ")}`).join(" · ")}</span></${HistoryRow}>`}

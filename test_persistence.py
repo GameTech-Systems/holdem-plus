@@ -160,7 +160,7 @@ def test_rabbit_hunt_can_be_bought_after_a_restart(store):
     again = client.post(f"/tables/{game}/rabbit-hunt", json={"player_id": buyers[0]})
     assert again.status_code == 400
     hands = client.get(f"/tables/{game}/hands").json()["hands"]
-    assert [h["rabbit_hunt"]["player_id"] for h in hands if h["rabbit_hunt"]] == [buyers[0]]
+    assert [b["player_id"] for h in hands for b in h["rabbit_hunts"]] == [buyers[0]]
 
 
 def test_old_hands_leave_the_file_as_they_leave_the_log(store, monkeypatch):

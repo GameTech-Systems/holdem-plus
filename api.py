@@ -1,8 +1,8 @@
 """
 Thin REST + WebSocket API layer over the Hold'em Plus orchestrator
 (Hand + Tournament) -- this is the "next seam" from the tech plan: it
-puts the game engine on the network so a browser client (e.g. a forked
-PokerTH web client) or a bot can play without importing any Python.
+puts the game engine on the network so a browser client or a bot can
+play without importing any Python.
 
 Scope, deliberately, for a fake-money v1 demo:
 
@@ -19,11 +19,10 @@ Scope, deliberately, for a fake-money v1 demo:
   - Must run as a single process / single worker: state lives in
     module-level dicts, and the file is a backup of them, not a shared
     store. Running more than one worker or machine needs a real one.
-  - No reconnect/session-resume story beyond REST polling: a dropped
-    WebSocket loses the live push channel, but GET /tables/{id}/state
-    still works, and the player's seat/stack/hand aren't affected by a
-    lost socket -- their next action (via REST or a fresh WS connection)
-    picks up wherever the hand actually is.
+  - A dropped WebSocket loses only the live push channel: the player's
+    seat, stack and hand are untouched, GET /tables/{id}/state still
+    works, and the next action (via REST or a fresh WebSocket) picks up
+    wherever the hand actually is.
   - Guest play only, matching the "no login to try it" requirement --
     POST /guest just mints an id, no password/verification of any kind.
 
@@ -213,13 +212,10 @@ class HandHistoryEntry:
     view: dict = field(default_factory=dict)
     seq: int = 0          # order of completion within the game
     table: str = FIRST_TABLE
-    # None until/unless a rabbit hunt is actually used on this hand --
-    # see _record_rabbit_hunt_in_history(). Once set, it's permanent:
-    # unlike last_completed_hand (which moves on the instant a further
-    # hand completes, closing the live rabbit-hunt window per that
-    # field's own docstring), this dict is a read-only historical record
-    # that doesn't expire.
-    rabbit_hunt: Optional[dict] = None
+    # Every rabbit hunt bought on this hand, one per buyer. Who paid is
+    # public; the card is shown only to the player who paid for it
+    # (_rabbit_hunts_for).
+    rabbit_hunts: List[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -693,7 +689,7 @@ def _rabbit_hunt(session: TableSession, player_id: str) -> Tuple[List[Card], int
     cost = finished.hand.rabbit_hunts[player_id]
     for entry in session.hand_history:
         if entry.seq == finished.seq:
-            entry.rabbit_hunt = {"player_id": player_id, "river": [str(c) for c in river], "cost": cost}
+            entry.rabbit_hunts.append({"player_id": player_id, "river": [str(c) for c in river], "cost": cost})
             session.unsaved_hands.add(entry.seq)
     return river, cost
 
@@ -731,6 +727,9 @@ class ActionRequest(BaseModel):
     player_id: str
     action_type: str  # matches betting_state_machine.ActionType member names
     amount: int = 0
+
+
+    turn: Optional[str] = None  # hand.turn from /state: the decision this answers
 
 
 class RabbitHuntRequest(BaseModel):
@@ -828,6 +827,7 @@ def _serialize_hand_result(finished: FinishedHand, viewer_player_id: Optional[st
     """
     hand = finished.hand
     result = hand.result
+    bought = hand.rabbit_hunts.get(viewer_player_id) if viewer_player_id is not None else None
     rabbit_hunt_eligible = (
         viewer_player_id is not None
         and hand.is_eligible_for_rabbit_hunt(viewer_player_id)
@@ -846,6 +846,9 @@ def _serialize_hand_result(finished: FinishedHand, viewer_player_id: Optional[st
         "hand_descriptions": finished.descriptions,
         "folded_players": list(result.folded_players),
         "rabbit_hunt_eligible": rabbit_hunt_eligible,
+        # What Rabbit Runner costs on this hand, and what this viewer bought.
+        "rabbit_hunt_cost": hand.small_blind,
+        "rabbit_hunt": None if bought is None else {"river": str(hand.river_card), "cost": bought},
         "runout": _serialize_runout(result.runout),
         # Each stack once the betting is over and before any pot is paid
         # (uncalled bets already returned). The client shows these during
@@ -892,8 +895,8 @@ def _serialize_hand_history_entry(entry: HandHistoryEntry) -> dict:
     to compute here -- rabbit hunt is only ever available on the single
     most-recently-finished hand (last_completed_hand), never retroactively
     from the history log, so that question doesn't apply to entries here
-    at all. If a rabbit hunt *was* used while this hand still was the
-    most recent one, its permanent record lives in entry.rabbit_hunt.
+    at all. Those that were bought while this hand still was the most
+    recent one are added on each read (_rabbit_hunts_for).
 
     `hand_descriptions` and `runout` are the two POLISH_PLAN.md Phase 0.5
     additions, computed the same way as on _serialize_hand_result above.
@@ -911,10 +914,28 @@ def _serialize_hand_history_entry(entry: HandHistoryEntry) -> dict:
         },
         "hand_descriptions": _showdown_hand_descriptions(result),
         "folded_players": list(result.folded_players),
-        "rabbit_hunt": entry.rabbit_hunt,
         "runout": _serialize_runout(result.runout),
         "pots": _serialize_pots(result),
     }
+
+
+def _rabbit_hunts_for(entry: HandHistoryEntry, viewer: Optional[str]) -> List[dict]:
+    """Who bought the river of this hand. The card itself only for its buyer."""
+    return [h if h["player_id"] == viewer else {**h, "river": None} for h in entry.rabbit_hunts]
+
+
+def _turn_id(session: TableSession, hand: Hand) -> Optional[str]:
+    """Names the decision now open: "12-3" is hand 12 after three decisions. An
+    action sent with an older one was meant for something else."""
+    for table, live in session.tournament.hands_by_table.items():
+        if live is hand:
+            return f"{session.live_numbers.get(table)}-{hand.actions_taken}"
+    return None
+
+
+def _check_turn(session: TableSession, hand: Hand, turn) -> None:
+    if turn is not None and turn != _turn_id(session, hand):
+        raise OrchestratorError("The hand had moved on before that button was pressed, so nothing was done")
 
 
 def _places(session: TableSession) -> Dict[str, int]:
@@ -1026,6 +1047,9 @@ def _serialize_state(
         "community_cards": [str(c) for c in hand.community_cards],
         "players": players_view,
         "current_actor": hand.current_actor_id,
+        # Send it back with an action, so that one meant for this decision
+        # cannot be taken for the next.
+        "turn": _turn_id(session, hand),
         "legal_actions": legal_actions,
         "is_complete": hand.is_complete,
         "payouts": hand.result.payouts if hand.is_complete else None,
@@ -1184,7 +1208,9 @@ async def get_state(
 
 
 @app.get("/tables/{table_id}/hands")
-async def get_hand_history(table_id: str, limit: int = 50, table: Optional[str] = None) -> dict:
+async def get_hand_history(
+    table_id: str, request: Request, limit: int = 50, table: Optional[str] = None, player_id: Optional[str] = None
+) -> dict:
     """
     The persistent per-hand log -- every hand played in this game (up to
     MAX_HAND_HISTORY, oldest dropped first), most recently finished first,
@@ -1196,12 +1222,14 @@ async def get_hand_history(table_id: str, limit: int = 50, table: Optional[str] 
     endpoint is the fix for that) and from /analytics (aggregate numbers
     only, no player identities or cards).
 
-    No player_id / viewer-based redaction here, deliberately: every card
-    this endpoint can possibly return already went to a real public
-    showdown (see _serialize_hand_history_entry's docstring), so there's
-    nothing to hide from any viewer, spectators included.
+    Every card here already went to a real public showdown (see
+    _serialize_hand_history_entry's docstring), with one exception: the
+    river of a rabbit hunt, which is given only to the player who paid
+    for it, asking with their `player_id` and token.
     """
     session = _get_table(table_id)
+    if player_id is not None and not _token_ok(player_id, _token_from(request)):
+        raise HTTPException(403, "Missing or wrong guest token for this player_id")
     if limit <= 0:
         raise HTTPException(400, "limit must be positive")
     entries = session.hand_history
@@ -1209,7 +1237,7 @@ async def get_hand_history(table_id: str, limit: int = 50, table: Optional[str] 
         entries = [e for e in entries if e.table == table]
     recent = entries[-limit:]
     return {
-        "hands": [{**e.view, "rabbit_hunt": e.rabbit_hunt} for e in reversed(recent)],
+        "hands": [{**e.view, "rabbit_hunts": _rabbit_hunts_for(e, player_id)} for e in reversed(recent)],
         "total_hands_played": session.hands_completed,
         # How many entries are kept (at most MAX_HAND_HISTORY), so a client
         # knows whether asking for a bigger `limit` can return anything more.
@@ -1235,6 +1263,7 @@ async def apply_action(table_id: str, payload: ActionRequest, request: Request) 
         raise HTTPException(400, f"Unknown action_type: {payload.action_type!r}")
 
     try:
+        _check_turn(session, hand, payload.turn)
         hand.apply_action(payload.player_id, action_type, payload.amount)
     except (OrchestratorError, IllegalActionError, KeyError) as exc:
         raise HTTPException(400, str(exc))
@@ -1415,6 +1444,7 @@ async def _handle_ws_message(
                 amount = int(msg.get("amount", 0))
             except (TypeError, ValueError, OverflowError):
                 raise OrchestratorError("amount must be a whole number")
+            _check_turn(session, hand, msg.get("turn"))
             hand.apply_action(player_id, action_type, amount)
             _advance_table(session)
         elif msg_type == "rabbit_hunt":
@@ -1459,11 +1489,8 @@ _restore()
 
 
 # ---------------------------------------------------------------------------
-# Static demo client -- served at /app so it doesn't collide with the API
-# routes above. This is a minimal placeholder client to prove the API and
-# get *something* clickable live; forking a real poker client (e.g. the
-# PokerTH web client per the tech plan) remains the recommended path for a
-# polished v1 -- see HANDOFF.md.
+# The table client, the Strategy Guide and the other pages -- served at /app
+# so they don't collide with the API routes above.
 # ---------------------------------------------------------------------------
 
 from pathlib import Path
@@ -1496,13 +1523,11 @@ async def _redirect_app_to_index() -> RedirectResponse:
     return RedirectResponse(url="/app/")
 
 
-# The previous client, kept for one release. Same reason as above for spelling the redirect out.
+# Earlier addresses: the current client was at /app/next/ before it took over /app/, and the one it replaced was kept at
+# /app/legacy/ for one release. Keep links to both working.
 @app.get("/app/legacy", include_in_schema=False)
-async def _redirect_legacy() -> RedirectResponse:
-    return RedirectResponse(url="/app/legacy/")
-
-
-# The current client was served at /app/next/ before it took over /app/: keep those links working.
+@app.get("/app/legacy/", include_in_schema=False)
+@app.get("/app/legacy/index.html", include_in_schema=False)
 @app.get("/app/next", include_in_schema=False)
 @app.get("/app/next/", include_in_schema=False)
 @app.get("/app/next/index.html", include_in_schema=False)

@@ -495,14 +495,14 @@ def test_app_redirect_is_relative_not_host_aware():
 
 
 def test_client_paths_after_the_swap():
-    """The current client is /app/, the previous one /app/legacy/, and old /app/next/ links still land."""
+    """The client is /app/, and links to its earlier address and to the one it replaced still land."""
     client = TestClient(app)
     for path, to in (("/app/next", "/app/"), ("/app/next/", "/app/"), ("/app/next/index.html", "/app/"),
-                     ("/app/next/?api=x", "/app/?api=x"), ("/app/legacy", "/app/legacy/")):
+                     ("/app/next/?api=x", "/app/?api=x"), ("/app/legacy", "/app/"),
+                     ("/app/legacy/", "/app/"), ("/app/legacy/index.html", "/app/")):
         resp = client.get(path, follow_redirects=False)
         assert (resp.status_code, resp.headers["location"]) == (307, to), path
     assert 'src="app.js"' in client.get("/app/").text
-    assert 'from "../reveal.js"' in client.get("/app/legacy/").text
     for path in ("/app/app.js", "/app/style.css", "/app/vendor/preact.js", "/app/reveal.js"):
         assert client.get(path).status_code == 200, path
 
@@ -1074,7 +1074,7 @@ def test_hand_history_entry_has_board_payouts_and_no_rabbit_hunt_by_default():
     assert entry["small_blind"] == 1 and entry["big_blind"] == 2
     assert len(entry["community_cards"]) == 5  # checked all the way down
     assert sum(entry["payouts"].values()) > 0
-    assert entry["rabbit_hunt"] is None
+    assert entry["rabbit_hunts"] == []
 
 
 def test_hand_history_records_a_fold_without_showdown_correctly():
@@ -1130,8 +1130,16 @@ def test_hand_history_reflects_rabbit_hunt_once_used_via_rest():
     folder = _play_heads_up_to_turn_fold(table_id)
     rh = client.post(f"/tables/{table_id}/rabbit-hunt", json={"player_id": folder}).json()
 
-    entry = client.get(f"/tables/{table_id}/hands").json()["hands"][0]
-    assert entry["rabbit_hunt"] == {"player_id": folder, "river": rh["river"], "cost": rh["cost"]}
+    # Everyone sees who paid; only the player who paid sees the card.
+    paid = {"player_id": folder, "river": rh["river"], "cost": rh["cost"]}
+    entry = client.get(f"/tables/{table_id}/hands", params={"player_id": folder}).json()["hands"][0]
+    assert entry["rabbit_hunts"] == [paid]
+    other = p1 if folder == p0 else p0
+    for viewer in ({}, {"player_id": other}):
+        entry = client.get(f"/tables/{table_id}/hands", params=viewer).json()["hands"][0]
+        assert entry["rabbit_hunts"] == [{**paid, "river": None}]
+    assert client.get(f"/tables/{table_id}/hands", params={"player_id": folder},
+                      headers={"X-Guest-Token": "wrong"}).status_code == 403
 
 
 def test_hand_history_reflects_rabbit_hunt_used_over_websocket():
@@ -1148,8 +1156,7 @@ def test_hand_history_reflects_rabbit_hunt_used_over_websocket():
         ws.receive_json()
 
     entry = client.get(f"/tables/{table_id}/hands").json()["hands"][0]
-    assert entry["rabbit_hunt"] is not None
-    assert entry["rabbit_hunt"]["player_id"] == folder
+    assert [h["player_id"] for h in entry["rabbit_hunts"]] == [folder]
 
 
 # ---------------------------------------------------------------------------

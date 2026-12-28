@@ -78,7 +78,7 @@ def check_invariants(game: str, players: int, starting_stack: int) -> None:
 
 def fees(session) -> int:
     """Chips paid for Rabbit Runner, which leave play."""
-    return sum(e.rabbit_hunt["cost"] for e in session.hand_history if e.rabbit_hunt)
+    return sum(h["cost"] for e in session.hand_history for h in e.rabbit_hunts)
 
 
 def maybe_rabbit_hunt(game: str, rng: random.Random) -> int:
@@ -291,12 +291,12 @@ def test_rabbit_runner_cannot_take_a_waiting_players_last_chip():
     folder = None
     while not hand.is_complete:
         actor = hand.current_actor_id
-        if hand.flow.street == Street.TURN_BETTING and folder is None:
+        if hand.flow.street == Street.TURN_BETTING:
             if ActionType.CHECK in hand.legal_actions(actor):
                 hand.apply_action(actor, ActionType.BET, 2)
                 continue
-            folder = actor
-            hand.apply_action(actor, ActionType.FOLD)
+            folder = folder or actor
+            hand.apply_action(actor, ActionType.FOLD)  # everyone, so that the river stays face down
             continue
         legal = hand.legal_actions(actor)
         hand.apply_action(actor, ActionType.CHECK if ActionType.CHECK in legal else ActionType.CALL)

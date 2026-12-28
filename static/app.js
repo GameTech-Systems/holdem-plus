@@ -15,6 +15,9 @@ import { betSizes, raiseAction } from "./sizes.js";
 const params = new URLSearchParams(window.location.search);
 const API_BASE = params.get("api") || window.location.origin;
 const HISTORY_PAGE = 50;
+const DOUBLE_TAP_MS = 400; // a second press this soon after the first is the same press
+const NO_ANSWER_MS = 5000;
+const RECONNECT_MS = [1000, 2000, 5000, 15000]; // how long to wait before each new try, then the last one again
 
 // Reading window.localStorage can itself throw, when the browser blocks site data.
 function storage(name) {
@@ -36,6 +39,8 @@ const store = {
   demo: null, // the scripted demo while it is up
   demoHint: "",
   multi: { players: 12, size: 6 }, // the choices for a game over several tables
+  busy: false, // a guest, a table or a seat is being asked for: the buttons for it wait
+  gone: false, // the server no longer has this table
   setupHint: "",
   lobbyHint: "",
   playerId: null,
@@ -72,6 +77,9 @@ const felt = store.felt;
 let guestToken = null;
 let socket = null;
 let pollTimer = null;
+let retryTimer = null;
+let retries = 0; // since the last state that came over a socket
+let pressedAt = -Infinity; // when a button that acts on the hand was last pressed
 let lastLoggedHand = null;
 
 const root = document.getElementById("app");
@@ -118,6 +126,19 @@ async function takeGuest(name) {
 
 const rememberSeat = () =>
   memory.remember({ tableId: store.tableId, playerId: store.playerId, token: guestToken, name: guestName });
+
+/** One at a time: a second press of the same button, or of another one, while the server is asked does nothing. */
+const oneAtATime = (ask) => async (...args) => {
+  if (store.busy) return;
+  store.busy = true;
+  draw();
+  try {
+    await ask(...args);
+  } finally {
+    store.busy = false;
+    draw();
+  }
+};
 
 // `several` is { players, size } for a game over several tables; without it, one table of six.
 async function newTable(name, several) {
@@ -179,6 +200,13 @@ async function refreshLobby() {
   try {
     state = await api(`/tables/${store.tableId}/state`);
   } catch (e) {
+    if (isGone(e)) {
+      memory.forget({ tableId: store.tableId, playerId: store.playerId });
+      store.screen = "setup";
+      store.setupHint = `Table ${store.tableId} is no longer there. Start a new one below.`;
+      showSavedSeats();
+      return;
+    }
     setTimeout(refreshLobby, 1500); // the server may be restarting
     return;
   }
@@ -197,6 +225,12 @@ function enterGame() {
   draw();
   connectSocket();
   setInterval(checkMyTurn, 2000);
+  // Back in sight or back online: do not wait for the next try.
+  for (const [where, what] of [[document, "visibilitychange"], [window, "online"]]) {
+    where.addEventListener(what, () => {
+      if (!document.hidden && retryTimer) connectSocket();
+    });
+  }
 }
 
 // ---------- taking a seat back ----------
@@ -290,24 +324,67 @@ function newGame() {
 // "&table=T2" while the player is looking at a table other than their own.
 const watchQuery = () => (store.watching ? `&table=${encodeURIComponent(store.watching)}` : "");
 
+const isGone = (error) => error.status === 404; // every address a client asks for names its table
+
+/** The server has no such table: it restarted without a saved copy, or nobody used the table for hours. */
+function tableGone() {
+  if (store.gone) return;
+  store.gone = true;
+  stopPolling();
+  clearTimeout(retryTimer);
+  retryTimer = null;
+  if (socket) {
+    socket.onmessage = socket.onclose = null;
+    socket.close();
+  }
+  if (reveal.active) reveal.skip(); // ends in receive()
+  else showGone();
+}
+
+function showGone() {
+  felt.light = [];
+  for (const seat of felt.seats) seat.active = false;
+  says("This table has ended", "The server restarted, or nobody had used it for a while. The chips were play money, so nothing is lost.");
+  felt.controls = { kind: "again" };
+  draw();
+}
+
+function startPolling() {
+  if (!pollTimer) pollTimer = setInterval(pollState, 2000);
+}
+
+function stopPolling() {
+  clearInterval(pollTimer);
+  pollTimer = null;
+}
+
 function connectSocket() {
   if (socket) {
     socket.onmessage = socket.onclose = null; // replaced on purpose: nothing from it counts any more
     socket.close();
   }
-  clearInterval(pollTimer);
-  pollTimer = null;
+  clearTimeout(retryTimer);
+  retryTimer = null;
   const wsBase = API_BASE.replace(/^http/, "ws");
   socket = new WebSocket(`${wsBase}/ws/tables/${store.tableId}`
     + `?player_id=${encodeURIComponent(store.playerId)}&token=${encodeURIComponent(guestToken)}${watchQuery()}`);
   socket.onmessage = (evt) => {
     const msg = JSON.parse(evt.data);
-    if (msg.type === "state") receive(msg);
-    else if (msg.type === "error") log("Error: " + msg.message);
+    if (msg.type === "state") {
+      retries = 0;
+      stopPolling();
+      receive(msg);
+    } else if (msg.type === "error") {
+      if (!retries) log("Error: " + msg.message); // a refused retry says the same each time
+      if (felt.controls.sent) pollState(); // the action was refused: draw what is really open
+    }
   };
   socket.onclose = () => {
-    // fall back to polling if the socket drops
-    if (!pollTimer) pollTimer = setInterval(pollState, 2000);
+    // Ask every two seconds until a new socket brings a state.
+    startPolling();
+    pollState();
+    retryTimer = setTimeout(connectSocket, RECONNECT_MS[Math.min(retries, RECONNECT_MS.length - 1)]);
+    retries++;
   };
 }
 
@@ -316,7 +393,9 @@ async function pollState() {
   try {
     const state = await api(`/tables/${store.tableId}/state?player_id=${store.playerId}${watchQuery()}`);
     if (asked === store.watching) receive(state);
-  } catch (e) { /* the table may be gone for a moment while the server restarts */ }
+  } catch (e) {
+    if (isGone(e)) tableGone(); // anything else may pass: the server is out of reach for a moment
+  }
 }
 
 function watch(table) {
@@ -351,18 +430,40 @@ async function checkMyTurn() {
   }
 }
 
+/** True if this press is the second half of a double tap: the buttons may be for another decision by now. */
+function doubleTap() {
+  const now = performance.now();
+  const again = now - pressedAt < DOUBLE_TAP_MS;
+  pressedAt = now;
+  return again;
+}
+
 function act(actionType, amount) {
-  const action = { action_type: actionType, amount: amount || 0 };
+  const { controls } = felt;
+  if (doubleTap() || controls.sent) return;
+  // `turn` names the decision this answers: the server refuses it for any other.
+  const action = { action_type: actionType, amount: amount || 0, turn: controls.turn };
+  controls.sent = true; // the buttons wait for the state that follows
+  draw();
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify({ type: "action", ...action }));
+    // A connection can be dead without the browser having noticed: with no answer, open another.
+    setTimeout(() => { if (felt.controls === controls && !store.gone) connectSocket(); }, NO_ANSWER_MS);
   } else {
     post(`/tables/${store.tableId}/actions`, { player_id: store.playerId, ...action })
       .then(receive) // buttons only show for this player's own table, which is what this answers with
-      .catch((e) => log("Error: " + e.message));
+      .catch((e) => {
+        if (isGone(e)) return tableGone();
+        log("Error: " + e.message);
+        controls.sent = false;
+        draw();
+        return pollState();
+      });
   }
 }
 
 async function rabbitHunt() {
+  if (doubleTap()) return;
   try {
     const result = await post(`/tables/${store.tableId}/rabbit-hunt`, { player_id: store.playerId });
     log(`Rabbit hunt: the river would have been ${result.river.join(", ")} (cost ${result.cost})`);
@@ -379,7 +480,8 @@ async function rabbitHunt() {
 async function loadHistory() {
   const history = store.history;
   try {
-    history.data = await api(`/tables/${store.tableId}/hands?limit=${history.limit}`);
+    // Asked as this player, whose own Rabbit Runner cards only they are shown.
+    history.data = await api(`/tables/${store.tableId}/hands?limit=${history.limit}&player_id=${store.playerId}`);
     history.error = "";
   } catch (e) {
     history.error = e.message || "network error";
@@ -457,6 +559,10 @@ function receive(state) {
   window.latestReceivedState = state; // read by tools/browser_pass.js and the client tests
   store.history.count = state.hands_completed || 0;
   if (reveal.offer(state)) return; // a replay has the felt; it draws the newest state when it ends
+  if (store.gone) {
+    showGone();
+    return;
+  }
 
   showLastHand(state.last_hand);
   showLive(state);
@@ -521,7 +627,13 @@ function showTables(state) {
 }
 
 function tableLine(state, place) {
-  if (!store.several || !state.viewing_table) return "";
+  if (!store.several) {
+    if (!place) return "";
+    if (place === 1) return "You won the game.";
+    return `You are out: ${ordinal(place)} of ${state.seated_players.length}.`
+      + (state.status === "complete" ? "" : " You can watch the rest of the game here.");
+  }
+  if (!state.viewing_table) return "";
   const left = state.tables.reduce((n, t) => n + t.players.length, 0);
   if (state.status === "complete") {
     return place ? `You finished ${ordinal(place)} of ${state.seated_players.length}.` : "";
@@ -596,6 +708,8 @@ function showTurn(hand) {
   const kept = before.kind === "turn" && before.situation === situation; // the same decision, sent again
   felt.controls = {
     kind: "turn",
+    turn: hand.turn,
+    sent: false,
     legal,
     toCall,
     short: owed >= me.stack, // calling takes every chip
@@ -759,9 +873,9 @@ const reveal = createReveal({
 });
 
 const on = {
-  newTable,
-  joinTable,
-  startTable,
+  newTable: oneAtATime(newTable),
+  joinTable: oneAtATime(joinTable),
+  startTable: oneAtATime(startTable),
   act,
   pickSize,
   typeAmount,

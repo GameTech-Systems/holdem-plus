@@ -6,7 +6,7 @@
 //   node --test tools/client_tests/fit.browser.test.js
 //
 // Starts its own server (python3 -m uvicorn); set BASE_URL to use one that is already running. The states of the table
-// are made up here and answered in the browser. Only for the current client.
+// are made up here and answered in the browser.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
