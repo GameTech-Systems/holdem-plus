@@ -7,7 +7,7 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-28): the new look (ledger S30)
+## 0. Latest session (2026-12-28): the new look (ledger S30, pull request #18)
 
 The table, Strategy Guide, operator page and stats page have the approved look, in three versions the visitor can pick:
 **Felt** (the table starts with it), **Daylight** (the other pages do) and **Night**. How it is put together:
