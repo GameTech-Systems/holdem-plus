@@ -244,7 +244,7 @@ async function main() {
         await folded.waitForTimeout(800);
         const logText = await folded.textContent('#log');
         const f3 = await shot(folded, `10-hu-rabbit-hunt-${vp}`, { fullPage: true });
-        note(`rabbit-hunt-${vp}`, /Rabbit hunt: the river would have been/.test(logText) ? 'OK' : 'BROKEN', 'clicked "Rabbit hunt that fold" after folding on the turn', f3);
+        note(`rabbit-hunt-${vp}`, /Rabbit Runner: the river would have been/.test(logText) ? 'OK' : 'BROKEN', 'clicked "Rabbit Runner" after folding on the turn', f3);
       } else note(`rabbit-hunt-${vp}`, 'BROKEN', 'no rabbit-hunt button after folding on the turn', f2);
       // play a deep hand next, then check banner
       await playPassiveHand(t.pages);

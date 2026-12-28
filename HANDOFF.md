@@ -20,6 +20,11 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
   only the buyer is shown the card.
 - **The old client is deleted.** `/app/legacy/` redirects to `/app/`.
 
+**Clearer table.** Seats are marked D, SB and BB (`hand.button`, `small_blind_player`, `big_blind_player`; null when
+dead). The offer is "Rabbit Runner: see the river for 1", and the card bought appears in the same place and stays
+(`last_hand.rabbit_hunt`). Results read "Bo wins 82", which is the pot, not the gain. The demo ends with "Get seated";
+`/app/#demo` starts it. On a wide screen the pot is beside the board.
+
 A game saved by older code cannot be read by this version (its fields changed) and is dropped at the first start.
 
 **Verified.** `run_checks.sh py` and `client`, in headless Chromium against a local server. Nobody has clicked through it.

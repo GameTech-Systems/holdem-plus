@@ -13,7 +13,7 @@ export function nameOf(names, playerId) {
 }
 
 export function winnersText(hand, names) {
-  return Object.entries(hand.payouts || {}).map(([pid, amt]) => `${nameOf(names, pid)} +${amt}`).join(", ");
+  return Object.entries(hand.payouts || {}).map(([pid, amt]) => `${nameOf(names, pid)} wins ${chips(amt)}`).join(", ");
 }
 
 export const tableName = (id) => `table ${String(id || "").slice(1)}`;
@@ -32,7 +32,7 @@ const SUITS = {
 const RANKS = { T: "10", J: "Jack", Q: "Queen", K: "King", A: "Ace" };
 
 // card is a server card string like "Ah", or null for a face-down card. reveal animates it onto the felt; plus marks
-// a player's plus card; peek marks a card seen by a rabbit hunt, which must not read as part of the board.
+// a player's plus card; peek marks a card bought with Rabbit Runner, which must not read as part of the board.
 export function Card({ card, reveal, peek, plus }) {
   if (card === null) return html`<div class="card back" role="img" aria-label="Face-down card"></div>`;
   const rank = card.slice(0, -1);
@@ -42,6 +42,9 @@ export function Card({ card, reveal, peek, plus }) {
     <div class=${cls} role="img" aria-label=${`${RANKS[rank] || rank} of ${suit}${plus ? ", the plus card" : ""}`}>
       <span>${rank === "T" ? "10" : rank}</span><span class="pip">${symbol}</span></div>`;
 }
+
+/** "Ah" as "A♥", for a line of words. */
+export const cardName = (card) => (card.startsWith("T") ? "10" : card[0]) + SUITS[card.slice(-1)][0];
 
 export const cardList = (cards, reveal) =>
   cards.map((card, i) => html`<${Card} key=${`${i}${card}`} card=${card} reveal=${reveal} />`);
@@ -125,12 +128,16 @@ function Seat({ seat, label, place, cls }) {
     + (seat.winner ? " showdown-winner" : "")
     + (lit ? " lit" : "")
     + (shown ? " shown" : "");
+  // Beside the name, or for the viewer, whose own name needs the room on a phone, with what they have done.
+  const marks = (seat.marks || []).map(([short, full]) => html`
+    ${" "}<abbr key=${short} class="mark" title=${full}>${short}</abbr>`);
   return html`
     <div class=${classes} data-player-id=${seat.id} style=${spotStyle(place)}>
       <div class="seat-in">
-        <div class="name"><span>${label}</span>${seat.you && " (you)"}</div>
+        <div class="name"><span>${label}</span>${seat.you && " (you)"}${!seat.you && marks}</div>
         ${seat.stack !== undefined && html`<div class="stack"><span class="unseen">Stack: </span><${Figure} n=${seat.stack} /></div>`}
         <div class="state">
+          ${seat.you && marks}
           ${seat.active && !seat.you && html`<span>To act</span>`}
           ${seat.bet > 0 && html`<span class="bet">Bet ${chips(seat.bet)}</span>`}
           ${seat.folded && html`<span>Folded</span>`}
@@ -211,21 +218,27 @@ function LiveTable({ store, on }) {
     </${Table}>`;
 }
 
-// The finished hand before this one. The rabbit hunt offer sits here, not with the live actions: the next hand is
+// The finished hand before this one. The Rabbit Runner offer sits here, not with the live actions: the next hand is
 // dealt in the same request that ends this one.
 function Banner({ hand, names, on }) {
   if (!hand) return html`<div id="last-hand-banner"></div>`;
   const title = hand.hand_number ? `Hand #${hand.hand_number} (previous)` : "Previous hand";
   const board = hand.community_cards && hand.community_cards.length
-    ? ` — that hand's board: ${hand.community_cards.join(" ")}` : "";
+    ? ` — that hand's board: ${hand.community_cards.map(cardName).join(" ")}` : "";
+  const seen = hand.rabbit_hunt;
   return html`
     <div id="last-hand-banner" class="visible">
       ${title + ": "}<span class="winners">${winnersText(hand, names) || "no payout"}</span><span class="banner-board">${board}</span>
       ${hand.rabbit_hunt_eligible && html`
-        <button key=${`rabbit${hand.hand_number}`} class="secondary" onClick=${on.rabbitHunt}
-                title="Reveals the river from the previous hand -- not the hand in progress below.">Rabbit hunt that fold</button>`}
-      ${hand.rabbit_hunt_eligible && html`
-        <div class="hint">This is the hand that just finished -- not the one in progress below.</div>`}
+        <div class="rabbit" key=${`rabbit${hand.hand_number}`}>
+          <button class="secondary" onClick=${on.rabbitHunt}>Rabbit Runner: see the river for ${chips(hand.rabbit_hunt_cost)}</button>
+          <span class="hint">You folded on the turn. Pay to see the card that was coming; it changes nothing.</span>
+        </div>`}
+      ${seen && html`
+        <div class="rabbit" role="status">
+          <${Card} card=${seen.river} peek=${true} />
+          <span>The river would have been ${cardName(seen.river)}. You paid ${chips(seen.cost)}.</span>
+        </div>`}
     </div>`;
 }
 

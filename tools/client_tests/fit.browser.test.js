@@ -76,7 +76,7 @@ function stateFor(players, { actor, board, stacks, bets, lastHand = null }) {
         player_id: id, stack: stacks[i], folded: i === 2 || i === 5, all_in: i === 3, bet_this_street: bets[i],
         hole_card_count: board ? 3 : 2, hole_cards: i === 0 ? ['Qs', 'Ac', 'Td'].slice(0, board ? 3 : 2) : null,
       })),
-      current_actor: idOf(actor), legal_actions: actor === 0 ? ['FOLD', 'CALL', 'RAISE', 'ALL_IN'] : [],
+      current_actor: idOf(actor), button: idOf(players - 1), small_blind_player: idOf(players === 2 ? 1 : 0), big_blind_player: idOf(players === 2 ? 0 : 1), legal_actions: actor === 0 ? ['FOLD', 'CALL', 'RAISE', 'ALL_IN'] : [],
       is_complete: false, payouts: null, current_bet: Math.max(...bets), min_raise: 1000, pot_total: 21250,
     },
   };
@@ -96,7 +96,7 @@ const PHASES = {
     const lastHand = {
       hand_number: 1, table: 'T1', is_complete: true, community_cards: BOARD, payouts: { [idOf(1)]: 81250 },
       revealed_hands: each((i) => deck.slice(3 * i, 3 * i + 3)), hand_descriptions: each((i) => DESCRIPTIONS[i % 4]),
-      folded_players: [], rabbit_hunt_eligible: false, runout: [], stacks_before_payout: each((i) => STACKS[i]),
+      folded_players: [], rabbit_hunt_eligible: n === 2, rabbit_hunt_cost: 1000, rabbit_hunt: n === 6 ? { river: 'Td', cost: 1000 } : null, runout: [], stacks_before_payout: each((i) => STACKS[i]),
     };
     return [stateFor(n, { actor: 0, board: 5, stacks: STACKS, bets: BETS }), stateFor(n, { actor: 1, board: 0, stacks: STACKS, bets: BETS, lastHand })];
   },
@@ -152,7 +152,7 @@ function problems({ yourTurn }) {
   const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
   if (wide > 0) wrong.add(`the page scrolls sideways by ${wide}px`);
 
-  const BOXES = 'button, summary, .seat, .card, .slot, .you-spot, .c, .tile, .fact, td, th, .panel, .you-row, main, .topbar';
+  const BOXES = 'button, summary, .demo-line, .seat, .card, .slot, .you-spot, .c, .tile, .fact, td, th, .panel, .you-row, main, .topbar';
   const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (words.nextNode()) {
     const el = words.currentNode.parentElement;
@@ -234,6 +234,7 @@ for (const size of SIZES) {
       go('guide, tiers', '/app/strategy.html', chart('t')),
       go('guide, differences', '/app/strategy.html', chart('d')),
       go('guide, three cards', '/app/strategy.html', (page) => page.click('[data-tab="3"]')),
+      go('end of the demo', '/app/#demo', async (page) => { await page.waitForSelector('#demo-seats .demo-seat'); while (!await page.locator('.demo-done').count()) { await page.click('#btn-skip-demo-hand', { timeout: 2500 }).catch(() => {}); } }),
       go('operator page', '/app/operator.html', (page) => page.waitForSelector('tr.total')),
       go('stats, no table', '/app/analytics.html'),
     ]);

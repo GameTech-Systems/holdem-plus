@@ -1044,6 +1044,11 @@ def _serialize_state(
         "hand_number": session.live_numbers.get(table),
         "small_blind": hand.small_blind,
         "big_blind": hand.big_blind,
+        # Player ids. The button or the small blind is null when it is dead
+        # (docs/RULES.md, "Dead button").
+        "button": hand.button_id,
+        "small_blind_player": hand.small_blind_id,
+        "big_blind_player": hand.big_blind_id,
         "community_cards": [str(c) for c in hand.community_cards],
         "players": players_view,
         "current_actor": hand.current_actor_id,

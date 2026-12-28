@@ -3,7 +3,7 @@
 
 import { h } from "./vendor/preact.js";
 import htm from "./vendor/htm.js";
-import { Table, cardList, holeCards, nameOf, winnersText, tableName } from "./views.js";
+import { Table, cardList, cardName, holeCards, nameOf, winnersText, tableName } from "./views.js";
 import { demoPots, demoSays } from "./demo.js";
 
 const html = htm.bind(h);
@@ -61,14 +61,14 @@ function DemoPast({ hand, number }) {
         <span class="history-hand-num">Hand ${number}</span>
         <span class="history-board">${hand.title}</span>
         ${result && html`<span class="history-winners">${
-          Object.entries(result.payouts || {}).map(([who, amt]) => `${who} +${amt}`).join(", ") || "no payout"}</span>`}
+          Object.entries(result.payouts || {}).map(([who, amt]) => `${who} wins ${amt}`).join(", ") || "no payout"}</span>`}
       </summary>
       <div class="history-detail">
         ${result && result.community_cards.length > 0 && html`
           <${HistoryRow} label="Board"><${HistoryCards} cards=${result.community_cards} /></${HistoryRow}>`}
         ${(result ? result.players : []).filter((p) => p.hole_cards && p.hole_cards.length).map((p) => html`
           <${HistoryRow} key=${p.player_id} label=${p.player_id}><${HistoryCards} own cards=${p.hole_cards} /></${HistoryRow}>`)}
-        ${rabbit && html`<${HistoryRow} label="Rabbit hunt"><span>${rabbit.narration}</span></${HistoryRow}>`}
+        ${rabbit && html`<${HistoryRow} label="Rabbit Runner"><span>${rabbit.narration}</span></${HistoryRow}>`}
         <div class="history-row"><span class="history-label">Play-by-play</span></div>
         <div class="demo-log short"><${Lines} events=${hand.events} /></div>
       </div>
@@ -85,7 +85,7 @@ export function Demo({ demo, on }) {
       <div class="demo-head">
         <h2 id="demo-hand-title">${demo.hand ? demo.hand.title : "Demo"}</h2>
         <div class="demo-head-buttons">
-          <button class="secondary" id="btn-skip-demo-hand" onClick=${on.skipDemoHand}>Skip ahead</button>
+          <button class="secondary" id="btn-skip-demo-hand" disabled=${demo.done} onClick=${on.skipDemoHand}>Skip ahead</button>
           <button class="secondary" id="btn-exit-demo" onClick=${on.exitDemo}>Exit demo</button>
         </div>
       </div>
@@ -97,8 +97,13 @@ export function Demo({ demo, on }) {
       </${Table}>
       <div class="demo-log" id="demo-log" ref=${followNewest()}>
         <${Lines} events=${demo.shown} />
-        ${demo.done && html`<p class="demo-done">That's the demo — pull up a seat below to play a real hand.</p>`}
       </div>
+      ${demo.done && html`
+        <div class="demo-done">
+          <p>That's the demo. Ready for a real hand?</p>
+          <button id="btn-demo-seat" onClick=${on.demoToSeat}>Get seated</button>
+          <button class="secondary" onClick=${on.watchDemo}>Watch again</button>
+        </div>`}
       <details class="history-panel" id="demo-history-panel">
         <summary>Hands played so far <span id="demo-history-count">${
           demo.past.length ? `(${demo.past.length})` : ""}</span></summary>
@@ -121,7 +126,7 @@ function HistoryEntry({ hand, names, several }) {
     <details class="history-entry">
       <summary>
         <span class="history-hand-num">${`Hand #${hand.hand_number}` + (several ? ` · ${tableName(hand.table)}` : "")}</span>
-        ${board.length > 0 && html`<span class="history-board">${board.join(" ")}</span>`}
+        ${board.length > 0 && html`<span class="history-board">${board.map(cardName).join(" ")}</span>`}
         <span class="history-winners">${winnersText(hand, names) || "no payout"}</span>
       </summary>
       <div class="history-detail">
@@ -136,8 +141,8 @@ function HistoryEntry({ hand, names, several }) {
         ${folded.length > 0 && html`
           <${HistoryRow} label="Folded"><span>${folded.map((pid) => nameOf(names, pid)).join(", ")}</span></${HistoryRow}>`}
         ${(hand.rabbit_hunts || []).map((bought) => html`
-          <${HistoryRow} key=${`rabbit ${bought.player_id}`} label="Rabbit hunt"><span>${nameOf(names, bought.player_id)} paid ${
-            bought.cost} to see the river${bought.river && `: ${bought.river.join(", ")}`}</span></${HistoryRow}>`)}
+          <${HistoryRow} key=${`rabbit ${bought.player_id}`} label="Rabbit Runner"><span>${nameOf(names, bought.player_id)} paid ${
+            bought.cost} to see the river${bought.river && `: ${bought.river.map(cardName).join(", ")}`}</span></${HistoryRow}>`)}
         ${pots.length > 1 && html`
           <${HistoryRow} label="Pots"><span>${pots.map((pot, i) => `${i === 0 ? "Main" : "Side"} pot ${pot.amount}: ${
             pot.winners.map((pid) => nameOf(names, pid)).join(" and ")}`).join(" · ")}</span></${HistoryRow}>`}

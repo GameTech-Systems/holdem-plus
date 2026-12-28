@@ -73,7 +73,8 @@ register(
 )
 _ENUMS.update({e.__name__: e for e in (Street, ActionType, HandCategory)})
 _PLAIN_FIELDS[orchestrator.Hand] = frozenset({
-    "rng", "player_states", "button_index", "small_blind", "big_blind", "starting_stacks", "_blinds", "deck",
+    "rng", "player_states", "button_index", "small_blind", "big_blind", "starting_stacks", "_blinds", "dead_button",
+    "deck",
     "burned_cards", "community_cards", "_fourth_street_card", "_fifth_street_card", "_fold_street",
     "rabbit_hunts", "actions_taken", "runout", "result", "flow", "_sb_idx", "_bb_idx",
 })

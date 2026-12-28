@@ -7,7 +7,7 @@ import pytest
 
 import api
 from betting_state_machine import ActionType as A
-from orchestrator import Hand, OrchestratorError
+from orchestrator import Hand, OrchestratorError, Tournament
 from test_api import client, join, make_guest, make_table, start
 
 
@@ -148,3 +148,43 @@ def test_every_buyer_is_recorded_and_only_they_see_the_card():
         hand = client.get(f"/tables/{table_id}/hands", params={"player_id": viewer}).json()["hands"][0]
         assert {b["player_id"]: b["river"] for b in hand["rabbit_hunts"]} == {
             f: river[f] if f == viewer else None for f in folders}
+
+
+# ---------- the button and the blinds ----------
+
+def test_the_state_says_who_has_the_button_and_the_blinds():
+    table_id, guests = seated(3)
+    hand = hand_of(table_id)
+    order = [p["player_id"] for p in hand["players"]]
+    assert [hand["button"], hand["small_blind_player"], hand["big_blind_player"]] == order
+    two, _ = seated(2)
+    hand = hand_of(two)
+    assert hand["button"] == hand["small_blind_player"] != hand["big_blind_player"]
+
+
+def test_a_dead_button_and_a_dead_small_blind_belong_to_nobody():
+    hand = Hand([("a", 40), ("b", 40), ("c", 40)], 2, 1, 2, rng=random.Random(1), blinds=(None, 0), dead_button=True)
+    assert (hand.button_id, hand.small_blind_id, hand.big_blind_id) == (None, None, "a")
+
+
+def test_the_big_blind_moves_one_seat_a_hand_and_the_marks_agree_with_the_chips():
+    rng = random.Random(3)
+    dead = 0
+    for _ in range(12):
+        t = Tournament.create(["a", "b", "c", "d", "e"], 12, 5, rng=rng)
+        while not t.is_complete():
+            hand = t.start_hand("T1")
+            posted = {p.player_id: hand.starting_stacks[p.player_id] - p.stack for p in hand.player_states}
+            if not hand.is_complete:
+                assert posted.pop(hand.big_blind_id) in (2, hand.starting_stacks[hand.big_blind_id])
+                if hand.small_blind_id is not None:
+                    assert posted.pop(hand.small_blind_id) == 1
+                assert set(posted.values()) <= {0}
+            dead += hand.button_id is None
+            while not hand.is_complete:
+                actor = hand.current_actor_id
+                legal = hand.legal_actions(actor)
+                hand.apply_action(actor, A.ALL_IN if A.ALL_IN in legal and rng.random() < 0.4 else
+                                  A.CHECK if A.CHECK in legal else rng.choice([A.CALL, A.FOLD]))
+            t.complete_hand("T1")
+    assert dead, "no dead button in twelve games"

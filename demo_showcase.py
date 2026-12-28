@@ -212,7 +212,7 @@ def _build_extra_card_showcase() -> DemoHand:
     events: List[DemoEvent] = [
         DemoEvent(
             kind="deal",
-            narration="Kai, Ada, and Milo each get 2 hole cards -- same as standard Hold'em so far.",
+            narration="Kai, Ada, and Milo each get 2 hole cards, the same as standard Hold'em so far.",
             community_cards=[],
             players=_snapshot(hand),
         )
@@ -220,13 +220,13 @@ def _build_extra_card_showcase() -> DemoHand:
 
     _apply(hand, events, "Kai", ActionType.CALL, "Kai (button) calls.")
     _apply(hand, events, "Ada", ActionType.CALL, "Ada (small blind) calls.")
-    _apply(hand, events, "Milo", ActionType.CHECK, "Milo (big blind) checks -- on to the flop.")
+    _apply(hand, events, "Milo", ActionType.CHECK, "Milo (big blind) checks. On to the flop.")
 
     events.append(
         DemoEvent(
             kind="reveal",
             narration=(
-                "Flop: 9\u2663 8\u2666 7\u2660 -- and here's the Hold'em Plus part: everyone "
+                "Flop: 9\u2663 8\u2666 7\u2660. Here's the Hold'em Plus part: everyone "
                 "still in gets the plus card (a 3rd hole card), face down, before betting continues."
             ),
             community_cards=[str(c) for c in hand.community_cards],
@@ -260,14 +260,14 @@ def _build_extra_card_showcase() -> DemoHand:
     )
     _apply(hand, events, "Ada", ActionType.CHECK, "Ada checks.")
     _apply(hand, events, "Milo", ActionType.CHECK, "Milo checks.")
-    _apply(hand, events, "Kai", ActionType.CHECK, "Kai checks -- showdown.")
+    _apply(hand, events, "Kai", ActionType.CHECK, "Kai checks. Showdown.")
 
     assert hand.is_complete
     events.append(
         DemoEvent(
             kind="hand_result",
             narration=(
-                "Showdown! Kai's plus card (T\u2665) completes a T-9-8-7-6 straight -- a "
+                "Showdown! Kai's plus card (T\u2665) completes a T-9-8-7-6 straight, a "
                 "hand that isn't reachable from this deal with only 2 hole cards. Ada's plus "
                 "card (2\u2660) gave her trip deuces off the board pair, still not enough to catch it."
             ),
@@ -315,12 +315,12 @@ def _build_rabbit_hunt_showcase() -> DemoHand:
     ]
 
     _apply(hand, events, "Rio", ActionType.CALL, "Rio calls.")
-    _apply(hand, events, "Sam", ActionType.CHECK, "Sam checks -- on to the flop.")
+    _apply(hand, events, "Sam", ActionType.CHECK, "Sam checks. On to the flop.")
 
     events.append(
         DemoEvent(
             kind="reveal",
-            narration="Flop: 9\u2660 3\u2663 2\u2663 -- plus cards go out.",
+            narration="Flop: 9\u2660 3\u2663 2\u2663. Plus cards go out.",
             community_cards=[str(c) for c in hand.community_cards],
             players=_snapshot(hand),
             highlight=True,
@@ -340,7 +340,7 @@ def _build_rabbit_hunt_showcase() -> DemoHand:
     _apply(hand, events, "Sam", ActionType.CHECK, "Sam checks.")
     _apply(
         hand, events, "Rio", ActionType.BET,
-        "Rio bets 6 -- that ten on the turn just gave him a straight.", amount=6,
+        "Rio bets 6. That ten on the turn just gave him a straight.", amount=6,
     )
     _apply(hand, events, "Sam", ActionType.FOLD, "Sam's only got a gutshot draw and folds to the bet.")
 
@@ -362,7 +362,7 @@ def _build_rabbit_hunt_showcase() -> DemoHand:
             kind="rabbit_hunt",
             narration=(
                 f"Rabbit Runner: for the cost of a small blind, Sam pays to see the river "
-                f"that would have come: {river[0]} -- exactly the queen his gutshot needed. "
+                f"that would have come: {river[0]}, exactly the queen his gutshot needed. "
                 f"His king-jack would have turned into a king-high straight, good enough to "
                 f"beat Rio's ten-high one."
             ),
@@ -426,7 +426,7 @@ def _build_side_pot_showcase() -> DemoHand:
     ]
 
     _apply(hand, events, "Lee", ActionType.RAISE, "Lee (button) raises to 6.", amount=6)
-    _apply(hand, events, "Pat", ActionType.ALL_IN, "Pat (small blind) goes all in for 40 -- every chip Pat has.")
+    _apply(hand, events, "Pat", ActionType.ALL_IN, "Pat (small blind) goes all in for 40, every chip Pat has.")
     _apply(hand, events, "Vic", ActionType.CALL, "Vic (big blind) calls 40.")
     _apply(
         hand, events, "Lee", ActionType.CALL,
@@ -436,7 +436,7 @@ def _build_side_pot_showcase() -> DemoHand:
     events.append(
         DemoEvent(
             kind="reveal",
-            narration="Flop: K\u2660 7\u2666 2\u2663 -- plus cards go out to all three, Pat included.",
+            narration="Flop: K\u2660 7\u2666 2\u2663. Plus cards go out to all three, Pat included.",
             community_cards=[str(c) for c in hand.community_cards],
             players=_snapshot(hand),
         )
@@ -478,7 +478,7 @@ def _build_side_pot_showcase() -> DemoHand:
         )
     )
     _apply(hand, events, "Vic", ActionType.CHECK, "Vic checks.")
-    _apply(hand, events, "Lee", ActionType.CHECK, "Lee checks -- showdown.")
+    _apply(hand, events, "Lee", ActionType.CHECK, "Lee checks. Showdown.")
 
     assert hand.is_complete
     assert [p.amount for p in hand.result.pots] == [120, 100]

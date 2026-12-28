@@ -64,7 +64,7 @@ function snapshot() {
   return {
     pot: document.getElementById('pot-line').textContent,
     skip: all('#actions button').some((b) => b.textContent === 'Skip'),
-    banner: banner.classList.contains('visible') ? banner.querySelector('.winners').parentElement.textContent : null,
+    banner: banner.classList.contains('visible') ? banner.textContent.replaceAll('\uFE0E', '') : null,
     board: all('#community-cards .card').map(card),
     seats: Object.fromEntries(all('#seats .seat').map((seat) => [
       seat.querySelector('.name').firstChild.textContent.replace(' (you)', ''),
@@ -185,8 +185,8 @@ function assertShowdown(screen, hand, names) {
 
 const bannerFor = (hand, names) =>
   `Hand #${hand.hand_number} (previous): `
-  + Object.entries(hand.payouts).map(([pid, amt]) => `${names[pid]} +${amt}`).join(', ')
-  + (hand.community_cards.length ? ` — that hand's board: ${hand.community_cards.join(' ')}` : '');
+  + Object.entries(hand.payouts).map(([pid, amt]) => `${names[pid]} wins ${amt}`).join(', ')
+  + (hand.community_cards.length ? ` — that hand's board: ${faces(hand.community_cards).join(' ').replaceAll('T', '10')}` : '');
 
 /** An all-in replay: cards up, flop, third card, turn, river, showdown. Ends with the showdown on screen. */
 async function assertAllInReplay(table, first, hand) {

@@ -164,7 +164,7 @@ test('a new tab offers the seat and takes it back on a click; a second player ca
   const annRow = third.page.locator('.saved-seat', { hasText: 'as Ann' });
   await annRow.getByRole('button', { name: 'Take your seat back' }).click();
   await third.page.waitForSelector('#seats .seat.you');
-  assert.equal(await text(third.page, '#seats .seat.you .name'), 'Ann (you)');
+  assert.match(await text(third.page, '#seats .seat.you .name'), /^Ann \(you\)/);
 
   // Stepping away keeps the seat in the list, and a reload then stays on the start page.
   await third.page.click('#btn-leave-table');
@@ -341,6 +341,39 @@ test('a player who is knocked out is told their place, and sees who won', async 
   tab.noErrors();
 });
 
+test('the dealer button and the blinds are marked, and Rabbit Runner shows its price and the card', async (t) => {
+  const { page, tableId, bo, ann, noErrors } = await headsUp(t);
+  const move = async () => {
+    const { hand } = await stateOf(tableId);
+    const who = hand.current_actor === ann.player_id ? ann : bo;
+    const { legal_actions: legal } = (await stateOf(tableId, who)).hand;
+    return (kind) => call(`/tables/${tableId}/actions`, { player_id: who.player_id, action_type: kind || (legal.includes('CHECK') ? 'CHECK' : 'CALL') }, who.token);
+  };
+  const marks = async () => Object.fromEntries(await page.locator('#seats .seat').evaluateAll((seats) =>
+    seats.map((seat) => [seat.dataset.playerId, [...seat.querySelectorAll('.mark')].map((m) => m.textContent)])));
+  const { hand } = await stateOf(tableId);
+  assert.deepEqual(await marks(), { [hand.button]: ['D', 'SB'], [hand.big_blind_player]: ['BB'] });
+
+  // Ann folds on the turn, if need be in the second hand.
+  for (let i = 0; i < 20; i++) {
+    const { hand: live } = await stateOf(tableId);
+    if (live.community_cards.length === 4 && live.current_actor === ann.player_id) break;
+    await (await move())();
+  }
+  await (await move())('FOLD');
+  const button = page.getByRole('button', { name: 'Rabbit Runner: see the river for 1' });
+  await button.waitFor({ timeout: 15_000 });
+  const answer = page.waitForResponse('**/rabbit-hunt').then((r) => r.json());
+  await button.click();
+  const [river] = (await answer).river;
+  await page.waitForSelector('.rabbit .card.peek');
+  const said = { rank: river[0] === 'T' ? '10' : river[0], suit: { c: '♣', d: '♦', h: '♥', s: '♠' }[river[1]] };
+  assert.match(await text(page, '.rabbit > span'), new RegExp(`The river would have been ${said.rank}${said.suit}.*You paid 1\\.`));
+  await page.reload(); // the server remembers it
+  await page.waitForSelector('.rabbit .card.peek');
+  noErrors();
+});
+
 // ---------- choosing a raise ----------
 
 test('the raise button sends what it says: a size, a typed amount, or everything', async (t) => {
@@ -447,7 +480,7 @@ test('hand history lists finished hands and keeps up while open', async (t) => {
   await playHand();
   await until(page, () => document.querySelectorAll('#hand-history-list .history-entry').length === 2);
   const first = page.locator('#hand-history-list .history-entry').first();
-  assert.match(await first.locator('summary').textContent(), /Hand #2.*(Ann|Bo) \+\d/);
+  assert.match(await first.locator('summary').textContent(), /Hand #2.*(Ann|Bo) wins \d/);
   await first.locator('summary').click();
   assert.match(await first.locator('.history-detail').textContent(), /Folded/);
   noErrors();
@@ -472,6 +505,19 @@ test('the demo plays, skips, keeps the hands played and can be left', async (t) 
   assert.ok(below < 2, `the log did not follow the newest line: ${below} px below`);
 
   for (let i = 1; i < script.length; i++) {
+    await until(page, (title) => document.querySelector('#demo-hand-title').textContent === title, script[i].title);
+    await page.click('#btn-skip-demo-hand');
+  }
+  await page.waitForSelector('.demo-done');
+  await page.click('#btn-demo-seat');
+  await page.waitForSelector('#setup-panel', { state: 'visible' });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'display-name');
+
+  // The link on the pages for reading starts it at once.
+  await page.goto(`${base}/app/operator.html`);
+  await page.click('text=Watch the three showcase hands');
+  await page.waitForSelector('#demo-seats .demo-seat');
+  for (let i = 0; i < script.length; i++) {
     await until(page, (title) => document.querySelector('#demo-hand-title').textContent === title, script[i].title);
     await page.click('#btn-skip-demo-hand');
   }

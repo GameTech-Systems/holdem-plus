@@ -145,7 +145,8 @@ class Hand:
     `blinds`, if given, is (small blind index or None, big blind index) for
     a tournament's dead button rule, where the small blind can be dead. With
     a dead button, `button_index` is the seat just before the empty one.
-    Without it the blinds follow the button.
+    Without it the blinds follow the button. `dead_button` says that nobody
+    has the button: it changes nothing in the hand, only what is shown.
 
     `deck`, if given, is treated as a stack (deal draws from the end via
     .pop()) and used verbatim instead of a fresh shuffle -- primarily for
@@ -162,6 +163,7 @@ class Hand:
         rng: Optional[random.Random] = None,
         deck: Optional[List[Card]] = None,
         blinds: Optional[Tuple[Optional[int], int]] = None,
+        dead_button: bool = False,
     ) -> None:
         if len(seat_order) < 2:
             raise OrchestratorError("A hand needs at least 2 players")
@@ -180,6 +182,7 @@ class Hand:
         self.big_blind = big_blind
         self.starting_stacks: Dict[str, int] = dict(seat_order)
         self._blinds = blinds
+        self.dead_button = dead_button
 
         if deck is not None:
             self.deck: List[Card] = list(deck)
@@ -244,6 +247,20 @@ class Hand:
 
     def final_stacks(self) -> Dict[str, int]:
         return {p.player_id: p.stack for p in self.player_states}
+
+    @property
+    def button_id(self) -> Optional[str]:
+        """Who has the button, or None when it is dead (at an empty seat)."""
+        return None if self.dead_button else self.player_states[self.button_index].player_id
+
+    @property
+    def small_blind_id(self) -> Optional[str]:
+        """Who posted the small blind, or None when it is dead."""
+        return None if self._sb_idx is None else self.player_states[self._sb_idx].player_id
+
+    @property
+    def big_blind_id(self) -> str:
+        return self.player_states[self._bb_idx].player_id
 
     def has_player(self, player_id: str) -> bool:
         return any(p.player_id == player_id for p in self.player_states)
@@ -628,6 +645,7 @@ class Tournament:
                 rotated_seats.index(pos.sb_seat) if pos.sb_posts else None,
                 rotated_seats.index(pos.bb_seat),
             ),
+            dead_button=dead_button,
             small_blind=level.small_blind,
             big_blind=level.big_blind,
             rng=self.rng,

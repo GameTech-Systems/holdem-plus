@@ -7,7 +7,7 @@
 
 import { h, render } from "./vendor/preact.js";
 import { createReveal } from "./reveal.js";
-import { App, nameOf, winnersText, tableName } from "./views.js";
+import { App, cardName, nameOf, winnersText, tableName } from "./views.js";
 import { createSeatMemory } from "./seats.js";
 import { createDemo } from "./demo.js";
 import { betSizes, raiseAction } from "./sizes.js";
@@ -466,7 +466,11 @@ async function rabbitHunt() {
   if (doubleTap()) return;
   try {
     const result = await post(`/tables/${store.tableId}/rabbit-hunt`, { player_id: store.playerId });
-    log(`Rabbit hunt: the river would have been ${result.river.join(", ")} (cost ${result.cost})`);
+    // The banner shows the card; every later state has it too.
+    if (store.lastHand && store.lastHand.rabbit_hunt_eligible) {
+      Object.assign(store.lastHand, { rabbit_hunt_eligible: false, rabbit_hunt: { river: result.river[0], cost: result.cost } });
+    }
+    log(`Rabbit Runner: the river would have been ${cardName(result.river[0])} (you paid ${result.cost})`);
     pollState();
     if (store.history.open) loadHistory();
   } catch (e) {
@@ -547,6 +551,14 @@ function exitDemo() {
   draw();
 }
 
+/** From the end of the demo to a seat. */
+function demoToSeat() {
+  exitDemo();
+  const name = document.getElementById("display-name");
+  name.scrollIntoView({ block: "center" });
+  name.focus({ preventScroll: true });
+}
+
 // ---------- drawing a state ----------
 
 function says(say, detail = "", figure = 0) {
@@ -587,6 +599,7 @@ function seatFrom(p, hand = {}) {
     id: p.player_id,
     you: p.player_id === store.playerId,
     active: p.player_id === hand.current_actor,
+    marks: marksOf(p.player_id, hand),
     folded: !!p.folded,
     allIn: !!p.all_in,
     wins: !!(hand.is_complete && hand.payouts && hand.payouts[p.player_id]),
@@ -597,6 +610,12 @@ function seatFrom(p, hand = {}) {
     description: null, // the showdown's "Two Pair, ..." line
     winner: false,
   };
+}
+
+/** The dealer button and the blinds, as [short, in full]. Heads-up the button also has the small blind. */
+function marksOf(playerId, hand) {
+  return [["button", "D", "dealer button"], ["small_blind_player", "SB", "small blind"], ["big_blind_player", "BB", "big blind"]]
+    .filter(([field]) => hand[field] === playerId).map(([, short, full]) => [short, full]);
 }
 
 function ordinal(n) {
@@ -894,6 +913,7 @@ const on = {
   watchDemo,
   skipDemoHand: () => demo.skip(),
   exitDemo,
+  demoToSeat,
   toggleHistory,
   retryHistory: loadHistory,
   moreHistory,
@@ -901,4 +921,7 @@ const on = {
 
 const seat = memory.current();
 if (seat) takeBack(seat);
-else showSavedSeats();
+else {
+  showSavedSeats();
+  if (window.location.hash === "#demo") watchDemo(); // the link on the pages for reading
+}

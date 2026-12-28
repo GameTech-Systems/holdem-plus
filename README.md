@@ -29,7 +29,7 @@ demo_showcase.py            three scripted, deterministic showcase hands (GET /d
 api.py                      REST + WebSocket layer
 persistence.py              optional SQLite copy of the games, so a restart keeps them
 example_usage.py            runnable orchestrator example
-test_*.py                   393 tests (pytest)
+test_*.py                   396 tests (pytest)
 static/index.html, app.js   the demo table client (Preact, no build step), served at /app/; links to the Strategy Guide
 static/tokens.css           every colour, font, text size and spacing step of the four pages, in three looks
 static/look.js              the display settings: look, text size, table picture, four-colour cards
@@ -50,7 +50,7 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 393 passed
+bash sim/run_checks.sh py        # pytest: 396 passed
 bash sim/run_checks.sh client    # the table client's tests, and that no words leave their boxes (needs Node 22 and
                                  # Playwright with Chromium)
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
@@ -117,6 +117,9 @@ player's hole cards) and `hand_descriptions` (`"Two Pair, Jacks and Fours"`, key
 winner is read from `payouts`). Both are empty for a hand that ends by fold. The table client replays them on
 the felt with a Skip button, in the order and at the pace set by `static/reveal.js`. The replay is tested in
 headless Chromium (`tools/client_tests/`); **no person has watched it on the deployed site**.
+
+**Button and blinds.** The live `hand` names who has the button and who posted each blind (`button`,
+`small_blind_player`, `big_blind_player`), or null when it is dead.
 
 **Live bet visibility.** The live `hand` payload carries `current_bet`, `min_raise` (the least a bet or raise may
 add to it), `pot_total` and each player's `bet_this_street`, public to every viewer.
