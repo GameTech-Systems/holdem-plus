@@ -18,6 +18,7 @@ Hand rankings are Texas Hold'em's. When no more betting is possible the board ru
 ## Betting (no limit)
 
 - A bet is at least the big blind; a raise is at least the last full bet or raise. A player may always go all in.
+- A raise needs somebody who can answer it: when everyone else in the hand is all in, a player may only call or fold.
 - An all in for **less than a full bet or raise does not reopen the betting**: players who had already acted may
   only call or fold. This is the same for an opening all in below the big blind, sent as `BET` or as `ALL_IN`
   (TDA Rule 49).
@@ -49,8 +50,9 @@ do).
 
 ## Rabbit Runner
 
-- Only after **folding on the turn**, when the river is still face down. (After a river fold that card is already
-  face up.)
+- Only after **folding on the turn**, in a hand that ends before the river is turned up. (After a river fold, or when
+  the others play on to the river, that card is already face up.)
+- The card is shown only to the player who paid. The hand history says who paid, not what they saw.
 - The fee is one small blind of the hand folded, paid from the player's chips as they are now, even if the next
   hand has been dealt. It is refused if it would take the last chip behind while the player is still in that next
   hand.

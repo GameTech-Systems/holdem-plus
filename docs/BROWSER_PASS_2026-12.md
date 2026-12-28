@@ -7,13 +7,11 @@ unfixed code, `after-*` with the fixes in this change); the raw check output is 
 
 ```
 python3 -m uvicorn api:app --port 8000 &
-node tools/browser_pass.js http://localhost:8000 /tmp/browser-pass            # /app/
-node tools/browser_pass.js http://localhost:8000 /tmp/browser-pass /app/legacy/  # the previous client
+node tools/browser_pass.js http://localhost:8000 /tmp/browser-pass
 ```
 
 Start the server with `HOLDEM_PLUS_RATE_LIMITS=off`. Since ledger S30 the widths are 390, 768 and 1100 px, and a last
-argument such as `1,2` runs only those parts, so that parts can run side by side. The findings below are from the first pass, on the old client. (Since ledger S28 the then new client is `/app/`
-and the old one `/app/legacy/`.)
+argument such as `1,2` runs only those parts, so that parts can run side by side. The findings below are from the first pass, on the old client. That client has since been deleted.
 
 **Where it ran.** The session's container could not reach `holdem-plus-demo.onrender.com` (network policy), so the
 full scripted pass ran against the same `main` code served locally (`a82c7a2`, which is what Render deploys). The

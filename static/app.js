@@ -7,7 +7,7 @@
 
 import { h, render } from "./vendor/preact.js";
 import { createReveal } from "./reveal.js";
-import { App, nameOf, winnersText, tableName } from "./views.js";
+import { App, cardName, nameOf, winnersText, tableName } from "./views.js";
 import { createSeatMemory } from "./seats.js";
 import { createDemo } from "./demo.js";
 import { betSizes, raiseAction } from "./sizes.js";
@@ -15,6 +15,9 @@ import { betSizes, raiseAction } from "./sizes.js";
 const params = new URLSearchParams(window.location.search);
 const API_BASE = params.get("api") || window.location.origin;
 const HISTORY_PAGE = 50;
+const DOUBLE_TAP_MS = 400; // a second press this soon after the first is the same press
+const NO_ANSWER_MS = 5000;
+const RECONNECT_MS = [1000, 2000, 5000, 15000]; // how long to wait before each new try, then the last one again
 
 // Reading window.localStorage can itself throw, when the browser blocks site data.
 function storage(name) {
@@ -29,6 +32,9 @@ const memory = createSeatMemory({
   api: API_BASE, local: storage("localStorage"), session: storage("sessionStorage"),
 });
 
+const TITLE = document.title;
+const clockAhead = new WeakMap(); // each state -> how far the server's clock was ahead of this browser's when it came, in ms
+
 const store = {
   screen: "setup", // "setup", "lobby" or "game"
   resuming: false, // a reload is taking this tab's seat back
@@ -36,13 +42,17 @@ const store = {
   demo: null, // the scripted demo while it is up
   demoHint: "",
   multi: { players: 12, size: 6 }, // the choices for a game over several tables
+  busy: false, // a guest, a table or a seat is being asked for: the buttons for it wait
+  gone: false, // the server no longer has this table
+  invite: params.get("join") ? { tableId: params.get("join"), players: [] } : null, // this page was opened with an invite link
   setupHint: "",
   lobbyHint: "",
   playerId: null,
   tableId: null,
   maxSeats: null,
   tableSize: null,
-  seated: 0,
+  seated: [], // the ids of everyone at the table, in the order they joined
+  away: [], // players whose time to act ran out, until they act again
   names: {}, // player id -> the name each guest typed
   lastHand: null, // the finished hand the banner describes
   tableLine: "", // which table of how many, for a game spread over several
@@ -62,6 +72,8 @@ const store = {
     say: "", // whose turn it is, or what is being shown
     figure: 0, // the amount to call, when there is one, and
     detail: "", // the words after it
+    clock: null, // what runs out and when, by this browser's clock: see runClock()
+    left: "", // of the time to act, when somebody is waiting for it
     controls: { kind: "none" }, // or "turn", "skip", "again"
   },
 };
@@ -72,6 +84,9 @@ const felt = store.felt;
 let guestToken = null;
 let socket = null;
 let pollTimer = null;
+let retryTimer = null;
+let retries = 0; // since the last state that came over a socket
+let pressedAt = -Infinity; // when a button that acts on the hand was last pressed
 let lastLoggedHand = null;
 
 const root = document.getElementById("app");
@@ -79,6 +94,7 @@ root.replaceChildren();
 
 function draw() {
   document.documentElement.dataset.screen = store.screen; // the stylesheet clears the top of the page for a game
+  document.title = felt.controls.kind === "turn" ? "Your turn \u2013 Hold'em Plus" : TITLE; // seen from another tab
   render(h(App, { store, on }), root);
 }
 
@@ -119,6 +135,19 @@ async function takeGuest(name) {
 const rememberSeat = () =>
   memory.remember({ tableId: store.tableId, playerId: store.playerId, token: guestToken, name: guestName });
 
+/** One at a time: a second press of the same button, or of another one, while the server is asked does nothing. */
+const oneAtATime = (ask) => async (...args) => {
+  if (store.busy) return;
+  store.busy = true;
+  draw();
+  try {
+    await ask(...args);
+  } finally {
+    store.busy = false;
+    draw();
+  }
+};
+
 // `several` is { players, size } for a game over several tables; without it, one table of six.
 async function newTable(name, several) {
   store.setupHint = "Setting up your table\u2026";
@@ -157,6 +186,78 @@ async function joinTable(name, tableId) {
   }
 }
 
+/** A table for one: the server plays the other seat. */
+async function practice(name) {
+  store.setupHint = "Setting up your table\u2026";
+  draw();
+  try {
+    await takeGuest(name);
+    const table = await post("/tables", { max_seats: 2, starting_stack: 40 });
+    store.tableId = table.table_id;
+    store.maxSeats = table.max_seats;
+    store.tableSize = table.table_size;
+    const me = { player_id: store.playerId };
+    for (const step of ["join", "practice", "start"]) await post(`/tables/${store.tableId}/${step}`, me);
+    rememberSeat();
+    enterGame();
+  } catch (e) {
+    store.setupHint = e.message;
+    draw();
+  }
+}
+
+/** The address that opens this page at a table's door, or without one just this page. */
+function pageAddress(tableId) {
+  const query = new URLSearchParams(params); // keeps ?api=
+  query.delete("join");
+  if (tableId) query.set("join", tableId);
+  const { origin, pathname } = window.location;
+  return `${origin}${pathname}${query.size ? `?${query}` : ""}`;
+}
+
+async function copyInvite() {
+  try {
+    await navigator.clipboard.writeText(pageAddress(store.tableId));
+    store.lobbyHint = "Link copied. Send it to the people you want to play with.";
+  } catch (e) {
+    const field = document.getElementById("invite-link");
+    field.focus();
+    field.select();
+    store.lobbyHint = "Copy the link from the box above.";
+  }
+  draw();
+}
+
+function shareInvite() {
+  navigator.share({ title: "Hold'em Plus", text: "Join my table", url: pageAddress(store.tableId) }).catch(() => {}); // closed without choosing
+}
+
+/** Who is at the table of an invite link, or why it can no longer be joined. */
+async function readInvite() {
+  const { invite } = store;
+  let problem = "";
+  try {
+    const state = await api(`/tables/${encodeURIComponent(invite.tableId)}/state`);
+    invite.players = state.seated_players.map((pid) => state.display_names[pid]);
+    if (state.status !== "waiting") problem = "The game you were invited to has already started.";
+    else if (invite.players.length >= state.max_seats) problem = "The table you were invited to is full.";
+  } catch (e) {
+    if (isGone(e)) problem = "The table you were invited to is no longer there.";
+  }
+  if (store.invite !== invite || store.screen !== "setup" || store.busy) return;
+  if (problem) {
+    store.invite = null;
+    store.setupHint = `${problem} You can start one of your own.`;
+  }
+  draw();
+}
+
+function declineInvite() {
+  store.invite = null;
+  store.setupHint = "";
+  draw();
+}
+
 async function startTable() {
   try {
     await post(`/tables/${store.tableId}/start`, { player_id: store.playerId });
@@ -165,6 +266,11 @@ async function startTable() {
     store.lobbyHint = "Could not start: " + e.message;
     draw();
   }
+}
+
+function showSeated(state) {
+  store.seated = state.seated_players;
+  Object.assign(store.names, state.display_names);
 }
 
 function enterLobby() {
@@ -179,10 +285,17 @@ async function refreshLobby() {
   try {
     state = await api(`/tables/${store.tableId}/state`);
   } catch (e) {
+    if (isGone(e)) {
+      memory.forget({ tableId: store.tableId, playerId: store.playerId });
+      store.screen = "setup";
+      store.setupHint = `Table ${store.tableId} is no longer there. Start a new one below.`;
+      showSavedSeats();
+      return;
+    }
     setTimeout(refreshLobby, 1500); // the server may be restarting
     return;
   }
-  store.seated = state.seated_players.length;
+  showSeated(state);
   draw();
   if (state.status === "in_progress") {
     enterGame();
@@ -197,6 +310,13 @@ function enterGame() {
   draw();
   connectSocket();
   setInterval(checkMyTurn, 2000);
+  setInterval(() => { if (runClock()) draw(); }, 1000);
+  // Back in sight or back online: do not wait for the next try.
+  for (const [where, what] of [[document, "visibilitychange"], [window, "online"]]) {
+    where.addEventListener(what, () => {
+      if (!document.hidden && retryTimer) connectSocket();
+    });
+  }
 }
 
 // ---------- taking a seat back ----------
@@ -243,7 +363,7 @@ async function takeBack(seat) {
   guestName = seat.name;
   store.maxSeats = state.max_seats;
   store.tableSize = state.table_size;
-  store.seated = state.seated_players.length;
+  showSeated(state);
   rememberSeat();
   if (state.status === "waiting") enterLobby();
   else enterGame();
@@ -273,7 +393,7 @@ function forgetSeat(seat) {
   draw();
 }
 
-const reload = () => { window.location.href = window.location.pathname + window.location.search; };
+const reload = () => { window.location.href = pageAddress(); };
 
 function leave() {
   memory.leave();
@@ -290,24 +410,68 @@ function newGame() {
 // "&table=T2" while the player is looking at a table other than their own.
 const watchQuery = () => (store.watching ? `&table=${encodeURIComponent(store.watching)}` : "");
 
+const isGone = (error) => error.status === 404; // every address a client asks for names its table
+
+/** The server has no such table: it restarted without a saved copy, or nobody used the table for hours. */
+function tableGone() {
+  if (store.gone) return;
+  store.gone = true;
+  stopPolling();
+  clearTimeout(retryTimer);
+  retryTimer = null;
+  if (socket) {
+    socket.onmessage = socket.onclose = null;
+    socket.close();
+  }
+  if (reveal.active) reveal.skip(); // ends in receive()
+  else showGone();
+}
+
+function showGone() {
+  felt.light = [];
+  felt.left = "";
+  for (const seat of felt.seats) seat.active = false;
+  says("This table has ended", "The server restarted, or nobody had used it for a while. The chips were play money, so nothing is lost.");
+  felt.controls = { kind: "again" };
+  draw();
+}
+
+function startPolling() {
+  if (!pollTimer) pollTimer = setInterval(pollState, 2000);
+}
+
+function stopPolling() {
+  clearInterval(pollTimer);
+  pollTimer = null;
+}
+
 function connectSocket() {
   if (socket) {
     socket.onmessage = socket.onclose = null; // replaced on purpose: nothing from it counts any more
     socket.close();
   }
-  clearInterval(pollTimer);
-  pollTimer = null;
+  clearTimeout(retryTimer);
+  retryTimer = null;
   const wsBase = API_BASE.replace(/^http/, "ws");
   socket = new WebSocket(`${wsBase}/ws/tables/${store.tableId}`
     + `?player_id=${encodeURIComponent(store.playerId)}&token=${encodeURIComponent(guestToken)}${watchQuery()}`);
   socket.onmessage = (evt) => {
     const msg = JSON.parse(evt.data);
-    if (msg.type === "state") receive(msg);
-    else if (msg.type === "error") log("Error: " + msg.message);
+    if (msg.type === "state") {
+      retries = 0;
+      stopPolling();
+      receive(msg);
+    } else if (msg.type === "error") {
+      if (!retries) log("Error: " + msg.message); // a refused retry says the same each time
+      if (felt.controls.sent) pollState(); // the action was refused: draw what is really open
+    }
   };
   socket.onclose = () => {
-    // fall back to polling if the socket drops
-    if (!pollTimer) pollTimer = setInterval(pollState, 2000);
+    // Ask every two seconds until a new socket brings a state.
+    startPolling();
+    pollState();
+    retryTimer = setTimeout(connectSocket, RECONNECT_MS[Math.min(retries, RECONNECT_MS.length - 1)]);
+    retries++;
   };
 }
 
@@ -316,7 +480,9 @@ async function pollState() {
   try {
     const state = await api(`/tables/${store.tableId}/state?player_id=${store.playerId}${watchQuery()}`);
     if (asked === store.watching) receive(state);
-  } catch (e) { /* the table may be gone for a moment while the server restarts */ }
+  } catch (e) {
+    if (isGone(e)) tableGone(); // anything else may pass: the server is out of reach for a moment
+  }
 }
 
 function watch(table) {
@@ -329,14 +495,16 @@ function watch(table) {
   felt.controls = { kind: "none" };
   felt.pot = null;
   felt.potLine = "";
+  felt.clock = null;
+  felt.left = "";
   says(`Going to ${tableName(table)}\u2026`);
   reveal.feltCleared();
   draw();
   connectSocket();
 }
 
-// While another table is up, the updates say nothing about this player's own. There is no action clock, so a
-// turn missed here would stop that table for everyone: ask, and go back when it comes.
+// While another table is up, the updates say nothing about this player's own: ask, and go back when their
+// turn comes.
 async function checkMyTurn() {
   if (!store.watching || !store.yourTable) return;
   let mine;
@@ -351,21 +519,47 @@ async function checkMyTurn() {
   }
 }
 
+/** True if this press is the second half of a double tap: the buttons may be for another decision by now. */
+function doubleTap() {
+  const now = performance.now();
+  const again = now - pressedAt < DOUBLE_TAP_MS;
+  pressedAt = now;
+  return again;
+}
+
 function act(actionType, amount) {
-  const action = { action_type: actionType, amount: amount || 0 };
+  const { controls } = felt;
+  if (doubleTap() || controls.sent) return;
+  // `turn` names the decision this answers: the server refuses it for any other.
+  const action = { action_type: actionType, amount: amount || 0, turn: controls.turn };
+  controls.sent = true; // the buttons wait for the state that follows
+  draw();
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify({ type: "action", ...action }));
+    // A connection can be dead without the browser having noticed: with no answer, open another.
+    setTimeout(() => { if (felt.controls === controls && !store.gone) connectSocket(); }, NO_ANSWER_MS);
   } else {
     post(`/tables/${store.tableId}/actions`, { player_id: store.playerId, ...action })
       .then(receive) // buttons only show for this player's own table, which is what this answers with
-      .catch((e) => log("Error: " + e.message));
+      .catch((e) => {
+        if (isGone(e)) return tableGone();
+        log("Error: " + e.message);
+        controls.sent = false;
+        draw();
+        return pollState();
+      });
   }
 }
 
 async function rabbitHunt() {
+  if (doubleTap()) return;
   try {
     const result = await post(`/tables/${store.tableId}/rabbit-hunt`, { player_id: store.playerId });
-    log(`Rabbit hunt: the river would have been ${result.river.join(", ")} (cost ${result.cost})`);
+    // The banner shows the card; every later state has it too.
+    if (store.lastHand && store.lastHand.rabbit_hunt_eligible) {
+      Object.assign(store.lastHand, { rabbit_hunt_eligible: false, rabbit_hunt: { river: result.river[0], cost: result.cost } });
+    }
+    log(`Rabbit Runner: the river would have been ${cardName(result.river[0])} (you paid ${result.cost})`);
     pollState();
     if (store.history.open) loadHistory();
   } catch (e) {
@@ -379,7 +573,8 @@ async function rabbitHunt() {
 async function loadHistory() {
   const history = store.history;
   try {
-    history.data = await api(`/tables/${store.tableId}/hands?limit=${history.limit}`);
+    // Asked as this player, whose own Rabbit Runner cards only they are shown.
+    history.data = await api(`/tables/${store.tableId}/hands?limit=${history.limit}&player_id=${store.playerId}`);
     history.error = "";
   } catch (e) {
     history.error = e.message || "network error";
@@ -445,6 +640,14 @@ function exitDemo() {
   draw();
 }
 
+/** From the end of the demo to a seat. */
+function demoToSeat() {
+  exitDemo();
+  const name = document.getElementById("display-name");
+  name.scrollIntoView({ block: "center" });
+  name.focus({ preventScroll: true });
+}
+
 // ---------- drawing a state ----------
 
 function says(say, detail = "", figure = 0) {
@@ -454,13 +657,27 @@ function says(say, detail = "", figure = 0) {
 /** Every state from the server comes through here. */
 function receive(state) {
   if (state.display_names) Object.assign(store.names, state.display_names);
+  // Once: a state that waits for a replay to end comes through here again, later.
+  if (!clockAhead.has(state)) clockAhead.set(state, state.server_time * 1000 - Date.now());
   window.latestReceivedState = state; // read by tools/browser_pass.js and the client tests
   store.history.count = state.hands_completed || 0;
   if (reveal.offer(state)) return; // a replay has the felt; it draws the newest state when it ends
+  if (store.gone) {
+    showGone();
+    return;
+  }
 
   showLastHand(state.last_hand);
+  showAway(state.away || []);
   showLive(state);
   draw();
+}
+
+function showAway(away) {
+  for (const pid of away.filter((id) => !store.away.includes(id))) {
+    log(pid === store.playerId ? "You ran out of time to act." : `${nameOf(store.names, pid)} ran out of time to act.`);
+  }
+  store.away = away;
 }
 
 function showLastHand(lastHand) {
@@ -481,7 +698,9 @@ function seatFrom(p, hand = {}) {
     id: p.player_id,
     you: p.player_id === store.playerId,
     active: p.player_id === hand.current_actor,
+    marks: marksOf(p.player_id, hand),
     folded: !!p.folded,
+    away: store.away.includes(p.player_id),
     allIn: !!p.all_in,
     wins: !!(hand.is_complete && hand.payouts && hand.payouts[p.player_id]),
     stack: p.stack,
@@ -491,6 +710,12 @@ function seatFrom(p, hand = {}) {
     description: null, // the showdown's "Two Pair, ..." line
     winner: false,
   };
+}
+
+/** The dealer button and the blinds, as [short, in full]. Heads-up the button also has the small blind. */
+function marksOf(playerId, hand) {
+  return [["button", "D", "dealer button"], ["small_blind_player", "SB", "small blind"], ["big_blind_player", "BB", "big blind"]]
+    .filter(([field]) => hand[field] === playerId).map(([, short, full]) => [short, full]);
 }
 
 function ordinal(n) {
@@ -521,7 +746,16 @@ function showTables(state) {
 }
 
 function tableLine(state, place) {
-  if (!store.several || !state.viewing_table) return "";
+  if (store.away.includes(store.playerId) && !place) {
+    return "You ran out of time, so the server checked or folded for you. Press a button at your next turn to play on.";
+  }
+  if (!store.several) {
+    if (!place) return "";
+    if (place === 1) return "You won the game.";
+    return `You are out: ${ordinal(place)} of ${state.seated_players.length}.`
+      + (state.status === "complete" ? "" : " You can watch the rest of the game here.");
+  }
+  if (!state.viewing_table) return "";
   const left = state.tables.reduce((n, t) => n + t.players.length, 0);
   if (state.status === "complete") {
     return place ? `You finished ${ordinal(place)} of ${state.seated_players.length}.` : "";
@@ -548,6 +782,8 @@ function showLive(state) {
     felt.light = [];
     felt.pot = null;
     felt.potLine = "";
+    felt.clock = null;
+    felt.left = "";
     reveal.feltCleared();
     if (state.status === "complete") {
       const champions = Object.entries(state.places || {})
@@ -564,9 +800,41 @@ function showLive(state) {
   felt.board = hand.community_cards || [];
   felt.seats = hand.players.map((p) => seatFrom(p, hand));
   felt.pot = hand.pot_total;
-  felt.potLine = hand.is_complete ? "Hand complete" : `Blinds ${hand.small_blind}/${hand.big_blind}`;
+  startClock(state, hand);
   reveal.liveHandShown({ handNumber: hand.hand_number, table: state.viewing_table, communityCount: felt.board.length });
   showTurn(hand);
+}
+
+/** Notes when the time to act and this level of blinds run out, and puts what is left of them on screen. */
+function startClock(state, hand) {
+  const here = (seconds) => (seconds ? seconds * 1000 - clockAhead.get(state) : null);
+  const { next_small_blind: small, next_big_blind: big, next_at: at } = state.blinds || {};
+  felt.clock = {
+    turnEnds: here(hand.turn_ends_at),
+    blinds: `Blinds ${hand.small_blind}/${hand.big_blind}`,
+    next: small ? `${small}/${big}` : "",
+    nextAt: here(at),
+  };
+  runClock();
+}
+
+/** True if a second passing changed anything on screen. */
+function runClock() {
+  const { clock, left, potLine } = felt;
+  if (!clock || store.gone) return false;
+  const seconds = (until) => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  if (clock.turnEnds) {
+    const s = seconds(clock.turnEnds);
+    felt.left = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  } else {
+    felt.left = "";
+  }
+  felt.potLine = clock.blinds;
+  if (clock.next) {
+    const s = seconds(clock.nextAt);
+    felt.potLine += s === 0 ? ", up next hand" : `, ${clock.next} in ${s > 60 ? `${Math.ceil(s / 60)} min` : `${s} s`}`;
+  }
+  return felt.left !== left || felt.potLine !== potLine;
 }
 
 function showTurn(hand) {
@@ -596,6 +864,8 @@ function showTurn(hand) {
   const kept = before.kind === "turn" && before.situation === situation; // the same decision, sent again
   felt.controls = {
     kind: "turn",
+    turn: hand.turn,
+    sent: false,
     legal,
     toCall,
     short: owed >= me.stack, // calling takes every chip
@@ -698,6 +968,8 @@ const reveal = createReveal({
     begin(hand) {
       felt.controls = { kind: "skip" };
       felt.light = "dealer";
+      felt.clock = null; // the hand going on meanwhile is not on screen
+      felt.left = "";
       says("The replay");
       felt.pot = Object.values(hand.payouts || {}).reduce((sum, amount) => sum + amount, 0);
       felt.potLine = `Hand #${hand.hand_number || ""} \u2014 here's how it played out`;
@@ -759,9 +1031,14 @@ const reveal = createReveal({
 });
 
 const on = {
-  newTable,
-  joinTable,
-  startTable,
+  newTable: oneAtATime(newTable),
+  joinTable: oneAtATime(joinTable),
+  practice: oneAtATime(practice),
+  startTable: oneAtATime(startTable),
+  declineInvite,
+  copyInvite,
+  shareInvite: navigator.share ? shareInvite : null,
+  inviteLink: () => pageAddress(store.tableId),
   act,
   pickSize,
   typeAmount,
@@ -780,11 +1057,16 @@ const on = {
   watchDemo,
   skipDemoHand: () => demo.skip(),
   exitDemo,
+  demoToSeat,
   toggleHistory,
   retryHistory: loadHistory,
   moreHistory,
 };
 
 const seat = memory.current();
-if (seat) takeBack(seat);
-else showSavedSeats();
+if (seat && !(store.invite && store.invite.tableId !== seat.tableId)) takeBack(seat);
+else {
+  showSavedSeats();
+  if (store.invite) readInvite();
+  if (window.location.hash === "#demo") watchDemo(); // the link on the pages for reading
+}

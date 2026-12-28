@@ -1,8 +1,6 @@
 // The screens around the table: taking a seat back, choosing a raise, hand history, the display settings, the scripted
 // demo and games over several tables.
-// The client is /app/ unless CLIENT_PATH says otherwise. Against /app/legacy/ only the screens both clients have run
-// (hand history and the demo); seats kept across reloads and switching tables exist only in the new one. Unlike reveal.browser.test.js these run against a real server, with the other players
-// played through the API.
+// Unlike reveal.browser.test.js these run against a real server, with the other players played through the API.
 //
 //   node --test tools/client_tests/screens.browser.test.js
 //
@@ -17,9 +15,6 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
-const CLIENT_PATH = process.env.CLIENT_PATH || '/app/';
-const currentOnly = { skip: CLIENT_PATH === '/app/legacy/' && 'only the current client has this screen' };
-
 let server, base, browser;
 
 function freePort() {
@@ -99,7 +94,7 @@ async function openPage(t, context) {
     if (m.type() === 'error' && !/status of (403|404)/.test(m.text())) errors.push(`console: ${m.text()}`);
   });
   await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
-  await page.goto(`${base}${CLIENT_PATH}`);
+  await page.goto(`${base}/app/`);
   return { context, page, noErrors: () => assert.deepEqual(errors, []) };
 }
 
@@ -116,6 +111,7 @@ async function newTable(page, name) {
 /** A started two-player table: the browser is Ann, the API plays Bo. */
 async function headsUp(t) {
   const tab = await openPage(t);
+  await watchSockets(tab.page);
   const guest = tab.page.waitForResponse((r) => r.url().endsWith('/guest')).then((r) => r.json());
   const tableId = await newTable(tab.page, 'Ann');
   const bo = await apiPlayer('Bo', tableId);
@@ -128,7 +124,7 @@ const seatNames = (page) => page.locator('#seats .seat .name').allTextContents()
 
 // ---------- taking a seat back ----------
 
-test('a reload keeps the seat, and it can still act', currentOnly, async (t) => {
+test('a reload keeps the seat, and it can still act', async (t) => {
   const { page, tableId, bo, noErrors } = await headsUp(t);
   const before = await seatNames(page);
   await page.reload();
@@ -145,7 +141,7 @@ test('a reload keeps the seat, and it can still act', currentOnly, async (t) => 
   noErrors();
 });
 
-test('a new tab offers the seat and takes it back on a click; a second player can still sit down', currentOnly, async (t) => {
+test('a new tab offers the seat and takes it back on a click; a second player can still sit down', async (t) => {
   const first = await openPage(t);
   const tableId = await newTable(first.page, 'Ann');
 
@@ -168,7 +164,7 @@ test('a new tab offers the seat and takes it back on a click; a second player ca
   const annRow = third.page.locator('.saved-seat', { hasText: 'as Ann' });
   await annRow.getByRole('button', { name: 'Take your seat back' }).click();
   await third.page.waitForSelector('#seats .seat.you');
-  assert.equal(await text(third.page, '#seats .seat.you .name'), 'Ann (you)');
+  assert.match(await text(third.page, '#seats .seat.you .name'), /^Ann \(you\)/);
 
   // Stepping away keeps the seat in the list, and a reload then stays on the start page.
   await third.page.click('#btn-leave-table');
@@ -178,7 +174,7 @@ test('a new tab offers the seat and takes it back on a click; a second player ca
   third.noErrors();
 });
 
-test('a seat at a table that is gone is dropped, and a forgotten one stays forgotten', currentOnly, async (t) => {
+test('a seat at a table that is gone is dropped, and a forgotten one stays forgotten', async (t) => {
   const tab = await openPage(t);
   const tableId = await newTable(tab.page, 'Ann');
   await tab.page.evaluate(() => {
@@ -199,7 +195,7 @@ test('a seat at a table that is gone is dropped, and a forgotten one stays forgo
   tab.noErrors();
 });
 
-test('a reload of a tab whose table is gone says so and offers a new one', currentOnly, async (t) => {
+test('a reload of a tab whose table is gone says so and offers a new one', async (t) => {
   const tab = await openPage(t);
   await newTable(tab.page, 'Ann');
   await tab.page.evaluate(() => {
@@ -227,9 +223,160 @@ test('pressing Start opens one socket, also once the lobby poll has seen the gam
   tab.noErrors();
 });
 
+/** Wraps the page's WebSocket, so that a test can drop the connection: window.sockets holds all it has opened. */
+const watchSockets = (page) => page.evaluate(() => {
+  const Real = window.WebSocket;
+  window.sockets = [];
+  window.WebSocket = class extends Real {
+    constructor(...args) {
+      super(...args);
+      window.sockets.push(this);
+    }
+  };
+});
+
+test('a dropped connection comes back, and the player can act over it', async (t) => {
+  const tab = await openPage(t);
+  const { page } = tab;
+  await watchSockets(page);
+  const guest = page.waitForResponse((r) => r.url().endsWith('/guest')).then((r) => r.json());
+  const tableId = await newTable(page, 'Ann');
+  const bo = await apiPlayer('Bo', tableId);
+  await page.click('#btn-start-table');
+  await page.waitForSelector('#seats .seat.you');
+  await page.evaluate(() => sockets[0].close());
+  await until(page, () => sockets.length === 2 && sockets[1].readyState === WebSocket.OPEN);
+  const { player_id: ann } = await guest;
+  if ((await stateOf(tableId, bo)).hand.current_actor !== ann) await moveFor(tableId, bo);
+  await until(page, (id) => latestReceivedState.hand.current_actor === id, ann);
+  // From here on only the socket can bring news.
+  await page.route('**/state*', (route) => route.abort());
+  const { turn } = (await stateOf(tableId)).hand;
+  await page.click('#actions button.danger');
+  await until(page, (was) => latestReceivedState.hand.turn !== was, turn);
+  assert.equal(await page.evaluate(() => sockets.length), 2);
+});
+
+test('a table the server has lost says so and offers a new one', async (t) => {
+  const { page, noErrors } = await headsUp(t);
+  // As after a restart without a saved copy: no socket, and 404 for everything about the table.
+  await page.route('**/tables/**', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"No such table"}' }));
+  await page.evaluate(() => sockets[0].close());
+  await page.waitForFunction(() => /This table has ended/.test(document.getElementById('turn-hint').textContent), null, { timeout: 15_000 });
+  assert.equal(await page.locator('.main-buttons').count(), 0);
+  await page.click('#actions button:text("Start a new table")');
+  await page.waitForSelector('#setup-panel', { state: 'visible' });
+  noErrors();
+});
+
+test('a double tap acts once', async (t) => {
+  const { page, tableId, bo, ann, noErrors } = await headsUp(t);
+  const live = async () => (await stateOf(tableId)).hand;
+  // Preflop: the small blind calls and the big blind checks. The big blind acts first on the flop, where the second tap
+  // of a double tap on Check would land.
+  if ((await live()).current_actor === ann.player_id) {
+    await page.locator('.main-buttons button', { hasText: 'Call' }).click();
+    await until(page, (id) => latestReceivedState.hand.current_actor !== id, ann.player_id);
+    await call(`/tables/${tableId}/actions`, { player_id: bo.player_id, action_type: 'CHECK' }, bo.token);
+    // Bo is the big blind of this hand; let Bo fold, so that Ann has it in the next.
+    await moveFor(tableId, bo);
+  }
+  await until(page, (id) => latestReceivedState.hand.current_actor !== id, ann.player_id);
+  await call(`/tables/${tableId}/actions`, { player_id: bo.player_id, action_type: 'CALL' }, bo.token);
+  await page.waitForTimeout(400); // so that this is not itself the second half of a double tap
+  await page.locator('.main-buttons button', { hasText: 'Check' }).dblclick({ delay: 20 });
+  await until(page, () => latestReceivedState.hand.community_cards.length === 3);
+  await page.waitForTimeout(500);
+  assert.equal((await live()).current_actor, ann.player_id, 'the second tap checked the flop');
+
+  // Folding there ends the hand, and Ann acts first in the next one.
+  const before = (await stateOf(tableId)).hands_completed;
+  await page.locator('.main-buttons button', { hasText: 'Fold' }).dblclick({ delay: 20 });
+  await until(page, (n) => latestReceivedState.hands_completed > n, before);
+  await page.waitForTimeout(500);
+  assert.equal((await stateOf(tableId)).hands_completed, before + 1);
+  assert.equal((await live()).current_actor, ann.player_id);
+  noErrors();
+});
+
+test('a double tap on New table makes one table', async (t) => {
+  const { page, noErrors } = await openPage(t);
+  let made = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/tables')) made++; });
+  await page.locator('#btn-new-table').dblclick();
+  await page.waitForSelector('#lobby-panel', { state: 'visible' });
+  await page.waitForTimeout(300);
+  assert.equal(made, 1);
+  noErrors();
+});
+
+test('a player who is knocked out is told their place, and sees who won', async (t) => {
+  const tab = await openPage(t);
+  const { page } = tab;
+  const guest = page.waitForResponse((r) => r.url().endsWith('/guest')).then((r) => r.json());
+  const tableId = await newTable(page, 'Ann');
+  const others = [await apiPlayer('Bo', tableId), await apiPlayer('Cy', tableId)];
+  await page.click('#btn-start-table');
+  await page.waitForSelector('#seats .seat.you');
+  const ann = await guest;
+  const all = [ann, ...others];
+  // Ann is all in whenever she can be; the others call her and fold to each other.
+  for (let i = 0; i < 300; i++) {
+    const { hand, places, status } = await stateOf(tableId);
+    if (places[ann.player_id] || status === 'complete') break;
+    const who = all.find((p) => p.player_id === hand.current_actor);
+    const { legal_actions: legal } = (await stateOf(tableId, who)).hand;
+    const push = who === ann || hand.players.some((p) => p.player_id === ann.player_id && p.all_in);
+    const want = push ? ['ALL_IN', 'CALL', 'CHECK'] : ['CHECK', 'CALL'];
+    await call(`/tables/${tableId}/actions`, { player_id: who.player_id, action_type: want.find((a) => legal.includes(a)) }, who.token);
+  }
+  const { places, status } = await stateOf(tableId);
+  const said = places[ann.player_id] === 1 ? 'You won the game.'
+    : `You are out: ${{ 2: '2nd', 3: '3rd' }[places[ann.player_id]]} of 3.${status === 'complete' ? '' : ' You can watch the rest of the game here.'}`;
+  for (let i = 0; i < 40 && await text(page, '#table-line') !== said; i++) {
+    await page.locator('#actions button:text("Skip")').click({ timeout: 300 }).catch(() => {});
+  }
+  assert.equal(await text(page, '#table-line'), said);
+  assert.equal(await page.locator('#table-line').isVisible(), true);
+  tab.noErrors();
+});
+
+test('the dealer button and the blinds are marked, and Rabbit Runner shows its price and the card', async (t) => {
+  const { page, tableId, bo, ann, noErrors } = await headsUp(t);
+  const move = async () => {
+    const { hand } = await stateOf(tableId);
+    const who = hand.current_actor === ann.player_id ? ann : bo;
+    const { legal_actions: legal } = (await stateOf(tableId, who)).hand;
+    return (kind) => call(`/tables/${tableId}/actions`, { player_id: who.player_id, action_type: kind || (legal.includes('CHECK') ? 'CHECK' : 'CALL') }, who.token);
+  };
+  const marks = async () => Object.fromEntries(await page.locator('#seats .seat').evaluateAll((seats) =>
+    seats.map((seat) => [seat.dataset.playerId, [...seat.querySelectorAll('.mark')].map((m) => m.textContent)])));
+  const { hand } = await stateOf(tableId);
+  assert.deepEqual(await marks(), { [hand.button]: ['D', 'SB'], [hand.big_blind_player]: ['BB'] });
+
+  // Ann folds on the turn, if need be in the second hand.
+  for (let i = 0; i < 20; i++) {
+    const { hand: live } = await stateOf(tableId);
+    if (live.community_cards.length === 4 && live.current_actor === ann.player_id) break;
+    await (await move())();
+  }
+  await (await move())('FOLD');
+  const button = page.getByRole('button', { name: 'Rabbit Runner: see the river for 1' });
+  await button.waitFor({ timeout: 15_000 });
+  const answer = page.waitForResponse('**/rabbit-hunt').then((r) => r.json());
+  await button.click();
+  const [river] = (await answer).river;
+  await page.waitForSelector('.rabbit .card.peek');
+  const said = { rank: river[0] === 'T' ? '10' : river[0], suit: { c: '♣', d: '♦', h: '♥', s: '♠' }[river[1]] };
+  assert.match(await text(page, '.rabbit > span'), new RegExp(`The river would have been ${said.rank}${said.suit}.*You paid 1\\.`));
+  await page.reload(); // the server remembers it
+  await page.waitForSelector('.rabbit .card.peek');
+  noErrors();
+});
+
 // ---------- choosing a raise ----------
 
-test('the raise button sends what it says: a size, a typed amount, or everything', currentOnly, async (t) => {
+test('the raise button sends what it says: a size, a typed amount, or everything', async (t) => {
   const { page, tableId, bo, ann, noErrors } = await headsUp(t);
   const raise = page.locator('#actions button.raise');
   const live = async () => (await stateOf(tableId)).hand;
@@ -253,6 +400,7 @@ test('the raise button sends what it says: a size, a typed amount, or everything
   // Bo raises as little as he may; Ann answers with everything.
   await call(`/tables/${tableId}/actions`, { player_id: bo.player_id, action_type: 'RAISE', amount: 9 + hand.min_raise }, bo.token);
   await raise.waitFor();
+  await page.waitForTimeout(400); // a press sooner after the last one counts as a double tap
   await page.click('.sizes button:text("All in")');
   assert.equal(await raise.textContent(), 'All in 40');
   await raise.click();
@@ -272,7 +420,7 @@ const display = (page) => page.evaluate(() => {
 const BACKGROUND = { felt: 'rgb(13, 42, 32)', daylight: 'rgb(238, 242, 241)', night: 'rgb(8, 9, 11)' };
 const START = { table: 'small', text: 'normal', cards: 'two' };
 
-test('each page starts with its own look; a choice holds for all four, in every tab, after a reload and never on paper', currentOnly, async (t) => {
+test('each page starts with its own look; a choice holds for all four, in every tab, after a reload and never on paper', async (t) => {
   const tabs = {};
   let context;
   for (const [name, look] of Object.entries(PAGES)) {
@@ -301,7 +449,7 @@ test('each page starts with its own look; a choice holds for all four, in every 
   }
 });
 
-test('a damaged or blocked store leaves the settings working for the page', currentOnly, async (t) => {
+test('a damaged or blocked store leaves the settings working for the page', async (t) => {
   const { page, noErrors } = await openPage(t);
   await page.evaluate(() => localStorage.setItem('holdemplus.look', '{"look":"plaid","table":7'));
   await page.reload();
@@ -332,7 +480,7 @@ test('hand history lists finished hands and keeps up while open', async (t) => {
   await playHand();
   await until(page, () => document.querySelectorAll('#hand-history-list .history-entry').length === 2);
   const first = page.locator('#hand-history-list .history-entry').first();
-  assert.match(await first.locator('summary').textContent(), /Hand #2.*(Ann|Bo) \+\d/);
+  assert.match(await first.locator('summary').textContent(), /Hand #2.*(Ann|Bo) wins \d/);
   await first.locator('summary').click();
   assert.match(await first.locator('.history-detail').textContent(), /Folded/);
   noErrors();
@@ -361,6 +509,19 @@ test('the demo plays, skips, keeps the hands played and can be left', async (t) 
     await page.click('#btn-skip-demo-hand');
   }
   await page.waitForSelector('.demo-done');
+  await page.click('#btn-demo-seat');
+  await page.waitForSelector('#setup-panel', { state: 'visible' });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'display-name');
+
+  // The link on the pages for reading starts it at once.
+  await page.goto(`${base}/app/operator.html`);
+  await page.click('text=Watch the three showcase hands');
+  await page.waitForSelector('#demo-seats .demo-seat');
+  for (let i = 0; i < script.length; i++) {
+    await until(page, (title) => document.querySelector('#demo-hand-title').textContent === title, script[i].title);
+    await page.click('#btn-skip-demo-hand');
+  }
+  await page.waitForSelector('.demo-done');
   await page.click('#demo-history-panel > summary');
   assert.equal(await page.locator('#demo-history-list .history-entry').count(), script.length);
 
@@ -375,7 +536,7 @@ test('the demo plays, skips, keeps the hands played and can be left', async (t) 
 
 // ---------- several tables ----------
 
-test('a game over several tables: create it, look at another table, be brought back for your turn', currentOnly, async (t) => {
+test('a game over several tables: create it, look at another table, be brought back for your turn', async (t) => {
   const tab = await openPage(t);
   const { page } = tab;
   await page.fill('#display-name', 'Ann');
@@ -431,4 +592,79 @@ test('a game over several tables: create it, look at another table, be brought b
   await page.waitForSelector('#seats .seat.you');
   assert.equal(await page.locator('#table-switcher button').count(), 2);
   tab.noErrors();
+});
+
+// ---------- an invite link, playing alone, and the clocks ----------
+
+test('an invite link asks for a name and nothing else, and the lobby says who is there', async (t) => {
+  const ann = await openPage(t);
+  const tableId = await newTable(ann.page, 'Ann');
+  assert.equal(await ann.page.isDisabled('#btn-start-table'), true);
+  const link = await ann.page.inputValue('#invite-link');
+  assert.equal(link, `${base}/app/?join=${tableId}`);
+
+  const bo = await openPage(t);
+  await bo.page.goto(link);
+  await until(bo.page, () => document.querySelector('#invite-players').textContent === 'At the table: Ann.');
+  assert.equal(await bo.page.locator('#setup-panel').isVisible(), false);
+  await bo.page.fill('#invite-name', 'Bo');
+  await bo.page.press('#invite-name', 'Enter');
+  await bo.page.waitForSelector('#lobby-panel', { state: 'visible' });
+  await until(ann.page, () => document.querySelectorAll('#lobby-players li').length === 2);
+  assert.deepEqual(await ann.page.locator('#lobby-players li').allTextContents(), ['Ann (you)', 'Bo']);
+
+  // Both have the page open, so the one to act is being waited for. The tab says whose turn it is.
+  await ann.page.click('#btn-start-table');
+  await Promise.all([ann, bo].map(({ page }) => page.waitForSelector('.time-left')));
+  assert.match(await text(ann.page, '.time-left'), /^(1:00|0:5\d)$/);
+  assert.match(await text(ann.page, '#pot-line'), /^Blinds 1\/2, 2\/4 in 1[45] min$/);
+  const titles = await Promise.all([ann, bo].map(({ page }) => page.title()));
+  assert.equal(titles.filter((title) => title.startsWith('Your turn')).length, 1);
+
+  // Too late for anybody else: the link says so and offers a table of their own.
+  const cy = await openPage(t);
+  await cy.page.goto(link);
+  await until(cy.page, () => /already started/.test(document.querySelector('#setup-hint')?.textContent));
+  assert.equal(await cy.page.locator('#setup-panel').isVisible(), true);
+  for (const tab of [ann, bo, cy]) tab.noErrors();
+});
+
+test('somebody alone can play the practice opponent, with no clock on them', async (t) => {
+  const { page, noErrors } = await openPage(t);
+  await page.fill('#display-name', 'Ann');
+  await page.click('#btn-practice');
+  await page.waitForSelector('#seats .seat.you');
+  assert.deepEqual((await seatNames(page)).map((name) => name.replace(/( D| SB| BB)+$/, '')).sort(), ['Ann (you)', 'Practice player']);
+  // Whoever starts, it comes round to Ann, and after she folds the opponent carries on by itself.
+  for (let hand = 0; hand < 2; hand++) {
+    await page.waitForSelector('#actions button.danger:not([disabled])', { timeout: 20_000 });
+    assert.equal(await page.locator('.time-left').count(), 0);
+    const turn = await page.evaluate(() => latestReceivedState.hand.turn);
+    await page.click('#actions button.danger');
+    await until(page, (was) => latestReceivedState.hand.turn !== was, turn);
+    await page.waitForTimeout(450); // not a double tap
+  }
+  noErrors();
+});
+
+// ---------- the Strategy Guide on a phone ----------
+
+test('the guide on a phone: a contents list, charts that fit, and a tap for the numbers', async (t) => {
+  const { page, noErrors } = await openPage(t);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${base}/app/strategy.html`);
+  await until(page, () => document.querySelectorAll('#grid .c, #pf-grid .c').length === 338);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.contents a')]
+    .filter((link) => !document.querySelector(link.getAttribute('href') + ' h2'))), []);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.scroll:has(.chart)')]
+    .map((box) => box.scrollWidth - box.clientWidth)), [0, 0]);
+
+  await page.click('#grid .c:nth-child(1)');
+  assert.match(await text(page, '#grid-told'), /^AA \(heads-up.*Plus 75/);
+  await page.selectOption('#view', 'p');
+  await page.locator('#np').fill('6');
+  assert.match(await text(page, '#grid-told'), /^AA \(6 players/);
+  await page.click('#pf-grid .c:nth-child(1)');
+  assert.match(await text(page, '#pf-told'), /^AA: all in/);
+  noErrors();
 });

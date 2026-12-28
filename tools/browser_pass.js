@@ -1,6 +1,5 @@
 // Automated browser pass of the Hold'em Plus demo (ledger step S1).
-// Usage: node tools/browser_pass.js <baseUrl> <outDir> [clientPath] [parts]
-//   clientPath: /app/, the default, or /app/legacy/
+// Usage: node tools/browser_pass.js <baseUrl> <outDir> [parts]
 //   parts: which of the seven numbered parts below to run, such as 1,2,3. They do not depend on each other, so they can
 //          run at the same time, each with its own outDir. Default: all.
 const { chromium } = require('playwright');
@@ -11,9 +10,8 @@ const path = require('path');
 //   HOLDEM_PLUS_RATE_LIMITS=off uvicorn api:app --port 8000 && node tools/browser_pass.js
 const BASE = process.argv[2] || 'http://localhost:8000';
 const OUT = process.argv[3] || '/tmp/s1-out';
-const CLIENT = process.argv[4] || '/app/';
-const PARTS = (process.argv[5] || '1,2,3,4,5,6,7').split(',');
-const legacy = CLIENT.includes('legacy');
+const CLIENT = '/app/';
+const PARTS = (process.argv[4] || '1,2,3,4,5,6,7').split(',');
 fs.mkdirSync(OUT, { recursive: true });
 
 const VIEWPORTS = {
@@ -79,7 +77,7 @@ async function whoseTurn(pages, timeout = 8000) {
   }
   return null;
 }
-// "all in" is one button in the old client. In the current one it is a size: choose it, then press the raise button.
+// "all in" is a size: choose it, then press the raise button.
 async function act(p, label) {
   const btns = p.locator('#actions button');
   const n = await btns.count();
@@ -89,7 +87,7 @@ async function act(p, label) {
     const i = labels.findIndex((l) => l.toLowerCase().startsWith(want));
     if (i < 0) continue;
     await btns.nth(i).click();
-    if (want === 'all in' && !legacy) await p.click('#actions button.raise');
+    if (want === 'all in') await p.click('#actions button.raise');
     await p.waitForTimeout(350);
     return labels[i];
   }
@@ -246,7 +244,7 @@ async function main() {
         await folded.waitForTimeout(800);
         const logText = await folded.textContent('#log');
         const f3 = await shot(folded, `10-hu-rabbit-hunt-${vp}`, { fullPage: true });
-        note(`rabbit-hunt-${vp}`, /Rabbit hunt: the river would have been/.test(logText) ? 'OK' : 'BROKEN', 'clicked "Rabbit hunt that fold" after folding on the turn', f3);
+        note(`rabbit-hunt-${vp}`, /Rabbit Runner: the river would have been/.test(logText) ? 'OK' : 'BROKEN', 'clicked "Rabbit Runner" after folding on the turn', f3);
       } else note(`rabbit-hunt-${vp}`, 'BROKEN', 'no rabbit-hunt button after folding on the turn', f2);
       // play a deep hand next, then check banner
       await playPassiveHand(t.pages);
@@ -348,15 +346,15 @@ async function main() {
         const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
         if (ox > 4 && oy > 4) c++;
       }
-      // The current client has the viewer's own seat below the table, beside the buttons.
+      // The viewer's own seat is below the table, beside the buttons.
       const felt = (document.querySelector('.play') || document.querySelector('.felt')).getBoundingClientRect();
       const out = r.filter((s) => s.left < felt.left - 2 || s.right > felt.right + 2).length;
       const board = document.querySelector('#community-cards').getBoundingClientRect();
       const onBoard = r.filter((s) => Math.min(s.right, board.right) - Math.max(s.left, board.left) > 4 && Math.min(s.bottom, board.bottom) - Math.max(s.top, board.top) > 4).length;
       return { pairs: c, outsideFelt: out, overBoard: onBoard, vw: innerWidth };
     });
-    for (const picture of legacy ? [''] : ['large', 'off', 'small']) {
-      const name = `seats${n}-${vp}${picture && '-' + picture}`;
+    for (const picture of ['large', 'off', 'small']) {
+      const name = `seats${n}-${vp}-${picture}`;
       if (picture) {
         await t.host.click('look-settings summary');
         await t.host.click(`look-settings button[data-setting="table"][value="${picture}"]`);

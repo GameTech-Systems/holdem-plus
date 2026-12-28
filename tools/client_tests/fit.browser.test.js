@@ -6,7 +6,7 @@
 //   node --test tools/client_tests/fit.browser.test.js
 //
 // Starts its own server (python3 -m uvicorn); set BASE_URL to use one that is already running. The states of the table
-// are made up here and answered in the browser. Only for the current client.
+// are made up here and answered in the browser.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -69,15 +69,16 @@ function stateFor(players, { actor, board, stacks, bets, lastHand = null }) {
     type: 'state', table_id: 'feedbeef', status: 'in_progress', max_seats: 10, table_size: 10,
     viewing_table: 'T1', your_table: 'T1', tables: [{ table: 'T1', players: ids, hand_in_progress: true }],
     places: {}, seated_players: ids, display_names: Object.fromEntries(ids.map((id, i) => [id, NAMES[i]])),
-    hands_completed: lastHand ? 1 : 0, last_hand: lastHand, stacks: {},
+    hands_completed: lastHand ? 1 : 0, last_hand: lastHand, stacks: {}, away: [idOf(1), idOf(3)],
+    server_time: 0, blinds: { level: 9, next_small_blind: 1000, next_big_blind: 2000, next_at: 840 },
     hand: {
-      hand_number: lastHand ? 2 : 1, small_blind: 1, big_blind: 2, community_cards: BOARD.slice(0, board),
+      hand_number: lastHand ? 2 : 1, small_blind: 500, big_blind: 1000, community_cards: BOARD.slice(0, board),
       players: ids.map((id, i) => ({
         player_id: id, stack: stacks[i], folded: i === 2 || i === 5, all_in: i === 3, bet_this_street: bets[i],
         hole_card_count: board ? 3 : 2, hole_cards: i === 0 ? ['Qs', 'Ac', 'Td'].slice(0, board ? 3 : 2) : null,
       })),
-      current_actor: idOf(actor), legal_actions: actor === 0 ? ['FOLD', 'CALL', 'RAISE', 'ALL_IN'] : [],
-      is_complete: false, payouts: null, current_bet: Math.max(...bets), min_raise: 1000, pot_total: 21250,
+      current_actor: idOf(actor), button: idOf(players - 1), small_blind_player: idOf(players === 2 ? 1 : 0), big_blind_player: idOf(players === 2 ? 0 : 1), legal_actions: actor === 0 ? ['FOLD', 'CALL', 'RAISE', 'ALL_IN'] : [],
+      turn_ends_at: 59, is_complete: false, payouts: null, current_bet: Math.max(...bets), min_raise: 1000, pot_total: 21250,
     },
   };
 }
@@ -96,7 +97,7 @@ const PHASES = {
     const lastHand = {
       hand_number: 1, table: 'T1', is_complete: true, community_cards: BOARD, payouts: { [idOf(1)]: 81250 },
       revealed_hands: each((i) => deck.slice(3 * i, 3 * i + 3)), hand_descriptions: each((i) => DESCRIPTIONS[i % 4]),
-      folded_players: [], rabbit_hunt_eligible: false, runout: [], stacks_before_payout: each((i) => STACKS[i]),
+      folded_players: [], rabbit_hunt_eligible: n === 2, rabbit_hunt_cost: 1000, rabbit_hunt: n === 6 ? { river: 'Td', cost: 1000 } : null, runout: [], stacks_before_payout: each((i) => STACKS[i]),
     };
     return [stateFor(n, { actor: 0, board: 5, stacks: STACKS, bets: BETS }), stateFor(n, { actor: 1, board: 0, stacks: STACKS, bets: BETS, lastHand })];
   },
@@ -135,6 +136,19 @@ async function tableIn(t, size, states) {
   return page;
 }
 
+/** A table with two people waiting at it. Returns its id. */
+async function invitingTable() {
+  const post = async (route, body, token = '') => (await fetch(base + route, {
+    method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Guest-Token': token },
+  })).json();
+  const { table_id: id } = await post('/tables', { max_seats: 6 });
+  for (const name of ['Jacqueline', 'Maximilian of Rotterdam']) {
+    const guest = await post('/guest', { display_name: name });
+    await post(`/tables/${id}/join`, { player_id: guest.player_id }, guest.token);
+  }
+  return id;
+}
+
 const choose = (page, settings) => page.evaluate(async (chosen) => {
   for (const [name, value] of Object.entries(chosen)) document.querySelector(`look-settings button[data-setting="${name}"][value="${value}"]`).click();
   await document.fonts.ready;
@@ -152,7 +166,7 @@ function problems({ yourTurn }) {
   const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
   if (wide > 0) wrong.add(`the page scrolls sideways by ${wide}px`);
 
-  const BOXES = 'button, summary, .seat, .card, .slot, .you-spot, .c, .tile, .fact, td, th, .panel, .you-row, main, .topbar';
+  const BOXES = 'button, summary, .demo-line, .seat, .card, .slot, .you-spot, .c, .tile, .fact, td, th, .panel, .you-row, main, .topbar';
   const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (words.nextNode()) {
     const el = words.currentNode.parentElement;
@@ -230,10 +244,13 @@ for (const size of SIZES) {
     };
     await Promise.all([
       go('start page', '/app/', (page) => page.click('look-settings summary')),
+      go('lobby', '/app/', async (page) => { await page.click('#btn-new-table'); await page.waitForSelector('#lobby-players li'); await page.click('#btn-copy-invite'); }),
+      go('invitation', `/app/?join=${await invitingTable()}`, (page) => page.waitForFunction(() => /^At the table/.test(document.querySelector('#invite-players')?.textContent))),
       go('demo', '/app/', async (page) => { await page.click('#btn-watch-demo'); await page.waitForSelector('#demo-seats .demo-seat'); }),
       go('guide, tiers', '/app/strategy.html', chart('t')),
       go('guide, differences', '/app/strategy.html', chart('d')),
       go('guide, three cards', '/app/strategy.html', (page) => page.click('[data-tab="3"]')),
+      go('end of the demo', '/app/#demo', async (page) => { await page.waitForSelector('#demo-seats .demo-seat'); while (!await page.locator('.demo-done').count()) { await page.click('#btn-skip-demo-hand', { timeout: 2500 }).catch(() => {}); } }),
       go('operator page', '/app/operator.html', (page) => page.waitForSelector('tr.total')),
       go('stats, no table', '/app/analytics.html'),
     ]);

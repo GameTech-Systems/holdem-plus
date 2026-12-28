@@ -11,7 +11,7 @@ showdown is the best 5 of 8 cards.
   [`static/strategy.html`](static/strategy.html); every number comes from the [equity simulation](sim/README.md)).
   The demo and the guide link to each other.
 - New to the repo or picking up where a session left off: read `ORIENTATION.md`, then `HANDOFF.md`
-  (current state) and `POLISH_PLAN.md` (backlog). The product plan is
+  (current state) and `POLISH_PLAN.md` (backlog). The development plan is
   `Hold_em_Plus___Technology_Development_Plan.md`.
 
 ## What's here
@@ -28,14 +28,14 @@ analytics.py                hands/hour, pot vs blinds, showdown frequency, hand-
 demo_showcase.py            three scripted, deterministic showcase hands (GET /demo/script)
 api.py                      REST + WebSocket layer
 persistence.py              optional SQLite copy of the games, so a restart keeps them
+practice_opponent.py        the opponent the server plays for somebody who is alone
 example_usage.py            runnable orchestrator example
-test_*.py                   385 tests (pytest)
+test_*.py                   413 tests (pytest)
 static/index.html, app.js   the demo table client (Preact, no build step), served at /app/; links to the Strategy Guide
 static/tokens.css           every colour, font, text size and spacing step of the four pages, in three looks
 static/look.js              the display settings: look, text size, table picture, four-colour cards
 static/fonts/               the fonts, served from here, with their licences
 static/reveal.js            when and in what order the client replays a finished hand (no DOM)
-static/legacy/              the previous client (vanilla JS), served at /app/legacy/ for one release
 tools/client_tests/         recorded game states, and the tests that play them through the client
 static/strategy.html        the Strategy Guide, served at /app/strategy.html; links back to the demo
 static/operator.html        the game on one page for poker rooms (rules, dealing, Rabbit Runner, math, links)
@@ -51,8 +51,8 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 385 passed
-bash sim/run_checks.sh client    # the table clients' tests, and that no words leave their boxes (needs Node 22 and
+bash sim/run_checks.sh py        # pytest: 413 passed
+bash sim/run_checks.sh client    # the table client's tests, and that no words leave their boxes (needs Node 22 and
                                  # Playwright with Chromium)
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
 python3 example_usage.py         # orchestrator demo, no network
@@ -93,7 +93,17 @@ Without `player_id`, `/state` and the WebSocket give the public spectator view (
 tables (up to 30 players, 3 to 10 seats a table), balanced and broken as players bust out. The URLs stay the same:
 a seated player is shown, and acts at, their own table; `?table=T2` on `/state` or the WebSocket looks at another,
 and on `/hands` narrows the log to it. `/state` lists the `tables`, the `viewing_table`, `your_table` and each
-finished player's `places`. The demo page can join such a game by its id but has no control for creating one.
+finished player's `places`. The start page makes one under
+"A game over several tables".
+
+**Inviting people, or playing alone.** The lobby gives a link (`/app/?join=<table_id>`) that asks for a name and nothing
+else. "Play a practice opponent" seats one the server plays (`POST /tables/<id>/practice`, before the start, one to a
+game); it sees only its own cards and the board (`practice_opponent.py`).
+
+**Clocks.** A player has 60 seconds to act while another player is connected and waiting; then the server checks for
+them if that is free, and otherwise folds. They are `away` on `/state`, with 10 seconds a turn, until they act. Nobody
+is hurried when nobody waits, so a game everyone has left stands still. `hand.turn_ends_at` and `blinds.next_at` say when
+time is up, on the server's clock (`server_time`).
 
 **Keeping games across restarts.** Set `HOLDEM_PLUS_DB` to a file path and every change is written to it; see
 "Keeping games" in `DEPLOYMENT.md`. Off by default.
@@ -106,7 +116,8 @@ different players). The landing page animates them and keeps a collapsible
 the reference bot essentially never does.
 
 **Hand history.** `GET /tables/<id>/hands` returns every hand at a table (most recent first, up to 500 retained),
-with board, payouts, revealed hands, folds, and any Rabbit Runner outcome. Unlike `last_hand` on `/state`, which
+with board, payouts, revealed hands, folds, and who bought Rabbit Runner (the card only for its buyer, asking
+with `player_id` and token). Unlike `last_hand` on `/state`, which
 describes only the latest hand, and `/analytics`, which is aggregate only, this is the per-hand log. `last_hand`
 carries a `hand_number` matching it, because its banner (and any rabbit-hunt offer) stays visible for the whole
 next hand.
@@ -118,8 +129,17 @@ winner is read from `payouts`). Both are empty for a hand that ends by fold. The
 the felt with a Skip button, in the order and at the pace set by `static/reveal.js`. The replay is tested in
 headless Chromium (`tools/client_tests/`); **no person has watched it on the deployed site**.
 
+**Button and blinds.** The live `hand` names who has the button and who posted each blind (`button`,
+`small_blind_player`, `big_blind_player`), or null when it is dead.
+
 **Live bet visibility.** The live `hand` payload carries `current_bet`, `min_raise` (the least a bet or raise may
 add to it), `pot_total` and each player's `bet_this_street`, public to every viewer.
+
+**One press, one action.** `hand.turn` names the decision now open. An action sent with it is refused once the hand has
+moved on, so the second half of a double tap cannot fold the next hand. Without it an action is taken as before.
+
+**Losing the connection.** The table page opens a new WebSocket by itself and polls until that brings a state. If the
+server no longer has the table (a restart without `HOLDEM_PLUS_DB`), the page says that it has ended.
 
 **Analytics.** `GET /tables/<id>/analytics` returns hands/hour, average pot in big blinds, showdown frequency, the
 showdown category distribution and a same-evaluator standard-Hold'em baseline; `POST /tables/<id>/feedback`
@@ -132,7 +152,7 @@ opens in a new tab so a hand in progress is not lost) and linking back to it. It
 changes the game:
 
 - **Starting-hand chart** for all 169 hands in seven views (strategy tiers, Hold'em equity, Hold'em Plus equity,
-  the difference, and the three third-card outcomes), heads-up or six-handed, with hover detail and a collapsible
+  the difference, and the three third-card outcomes), heads-up or six-handed, with details on a tap and a collapsible
   data table for screen readers.
 - **After-the-plus-card tab:** exact odds that the third card pairs you, makes trips or suits you (averaged over
   flops, and conditional on what the flop already used), equity of 14 common three-card shapes, and hand tiers.
@@ -153,7 +173,6 @@ To re-run everything: `bash sim/run_checks.sh sim`.
 
 ## Known scope limits
 
-Single-process: games live in memory (with an optional copy on disk), there is no auth beyond guest tokens, no
-action clock. The table client at `/app/` (Preact, no build step, no fork) keeps the seat
-across reloads. The client it replaced is at `/app/legacy/` for one release, then it is deleted; there a reload
-loses the seat.
+Single-process: games live in memory (with an optional copy on disk), there is and there is no auth beyond guest
+tokens. The table client at `/app/` (Preact, no build step, no fork) keeps the seat
+across reloads.

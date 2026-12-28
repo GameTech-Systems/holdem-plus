@@ -2,13 +2,13 @@
  "about": "Hand 1 leaves a player with one chip; hand 2 is all in as it is dealt, so one push covers both hands.",
  "seed": 1,
  "players": {
-  "Ann": "516d66114223",
-  "Bo": "255d8d002172"
+  "Ann": "3274f6032a4d",
+  "Bo": "4b6ea8449e82"
  },
  "guest": {
-  "player_id": "516d66114223",
+  "player_id": "3274f6032a4d",
   "display_name": "Ann",
-  "token": "fixture-token-2"
+  "token": "fixture-token-1"
  },
  "table": {
   "table_id": "03a73814",
@@ -24,7 +24,7 @@
     "small_blind": 1,
     "big_blind": 2,
     "payouts": {
-     "255d8d002172": 2
+     "4b6ea8449e82": 2
     },
     "community_cards": [
      "Qh",
@@ -34,23 +34,22 @@
      "2h"
     ],
     "revealed_hands": {
-     "255d8d002172": [
+     "4b6ea8449e82": [
       "Kd",
       "8s",
       "9s"
      ],
-     "516d66114223": [
+     "3274f6032a4d": [
       "Kh",
       "Tc",
       "Jd"
      ]
     },
     "hand_descriptions": {
-     "255d8d002172": "Pair of Eights",
-     "516d66114223": "High Card, King"
+     "4b6ea8449e82": "Pair of Eights",
+     "3274f6032a4d": "High Card, King"
     },
     "folded_players": [],
-    "rabbit_hunt": null,
     "runout": [
      {
       "street": "DEAL_FLOP",
@@ -96,14 +95,15 @@
      {
       "amount": 2,
       "eligible": [
-       "255d8d002172",
-       "516d66114223"
+       "4b6ea8449e82",
+       "3274f6032a4d"
       ],
       "winners": [
-       "255d8d002172"
+       "4b6ea8449e82"
       ]
      }
-    ]
+    ],
+    "rabbit_hunts": []
    },
    {
     "hand_number": 1,
@@ -111,7 +111,7 @@
     "small_blind": 1,
     "big_blind": 2,
     "payouts": {
-     "516d66114223": 78
+     "3274f6032a4d": 78
     },
     "community_cards": [
      "9h",
@@ -121,23 +121,22 @@
      "2c"
     ],
     "revealed_hands": {
-     "516d66114223": [
+     "3274f6032a4d": [
       "3s",
       "Ac",
       "Ad"
      ],
-     "255d8d002172": [
+     "4b6ea8449e82": [
       "6c",
       "9s",
       "3h"
      ]
     },
     "hand_descriptions": {
-     "516d66114223": "Pair of Aces",
-     "255d8d002172": "Pair of Nines"
+     "3274f6032a4d": "Pair of Aces",
+     "4b6ea8449e82": "Pair of Nines"
     },
     "folded_players": [],
-    "rabbit_hunt": null,
     "runout": [
      {
       "street": "DEAL_FLOP",
@@ -183,28 +182,29 @@
      {
       "amount": 78,
       "eligible": [
-       "516d66114223",
-       "255d8d002172"
+       "3274f6032a4d",
+       "4b6ea8449e82"
       ],
       "winners": [
-       "516d66114223"
+       "3274f6032a4d"
       ]
      }
-    ]
+    ],
+    "rabbit_hunts": []
    }
   ],
   "total_hands_played": 2,
   "hands_retained": 2
  },
  "states": [
-  {"type":"state","table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["516d66114223","255d8d002172"],"hand_in_progress":true}],"places":{},"seated_players":["516d66114223","255d8d002172"],"display_names":{"516d66114223":"Ann","255d8d002172":"Bo"},"hands_completed":0,"last_hand":null,"stacks":{"516d66114223":40,"255d8d002172":40},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"community_cards":[],"players":[{"player_id":"516d66114223","stack":39,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":["3s","Ac"],"bet_this_street":1},{"player_id":"255d8d002172","stack":38,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":null,"bet_this_street":2}],"current_actor":"516d66114223","legal_actions":["FOLD","CALL","RAISE","ALL_IN"],"is_complete":false,"payouts":null,"current_bet":2,"min_raise":2,"pot_total":3}},
-  {"type":"state","table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["516d66114223","255d8d002172"],"hand_in_progress":true}],"places":{},"seated_players":["516d66114223","255d8d002172"],"display_names":{"516d66114223":"Ann","255d8d002172":"Bo"},"hands_completed":0,"last_hand":null,"stacks":{"516d66114223":40,"255d8d002172":40},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"community_cards":[],"players":[{"player_id":"516d66114223","stack":1,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":["3s","Ac"],"bet_this_street":39},{"player_id":"255d8d002172","stack":38,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":null,"bet_this_street":2}],"current_actor":"255d8d002172","legal_actions":[],"is_complete":false,"payouts":null,"current_bet":39,"min_raise":37,"pot_total":41}},
-  {"type":"state","table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["516d66114223","255d8d002172"],"hand_in_progress":true}],"places":{},"seated_players":["516d66114223","255d8d002172"],"display_names":{"516d66114223":"Ann","255d8d002172":"Bo"},"hands_completed":0,"last_hand":null,"stacks":{"516d66114223":40,"255d8d002172":40},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"community_cards":["9h","Qd","8c"],"players":[{"player_id":"516d66114223","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"255d8d002172","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"255d8d002172","legal_actions":[],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
-  {"type":"state","table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["516d66114223","255d8d002172"],"hand_in_progress":true}],"places":{},"seated_players":["516d66114223","255d8d002172"],"display_names":{"516d66114223":"Ann","255d8d002172":"Bo"},"hands_completed":0,"last_hand":null,"stacks":{"516d66114223":40,"255d8d002172":40},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"community_cards":["9h","Qd","8c"],"players":[{"player_id":"516d66114223","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"255d8d002172","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"516d66114223","legal_actions":["FOLD","CHECK","BET","ALL_IN"],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
-  {"type":"state","table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["516d66114223","255d8d002172"],"hand_in_progress":true}],"places":{},"seated_players":["516d66114223","255d8d002172"],"display_names":{"516d66114223":"Ann","255d8d002172":"Bo"},"hands_completed":0,"last_hand":null,"stacks":{"516d66114223":40,"255d8d002172":40},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"community_cards":["9h","Qd","8c","Kc"],"players":[{"player_id":"516d66114223","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"255d8d002172","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"255d8d002172","legal_actions":[],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
-  {"type":"state","table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["516d66114223","255d8d002172"],"hand_in_progress":true}],"places":{},"seated_players":["516d66114223","255d8d002172"],"display_names":{"516d66114223":"Ann","255d8d002172":"Bo"},"hands_completed":0,"last_hand":null,"stacks":{"516d66114223":40,"255d8d002172":40},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"community_cards":["9h","Qd","8c","Kc"],"players":[{"player_id":"516d66114223","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"255d8d002172","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"516d66114223","legal_actions":["FOLD","CHECK","BET","ALL_IN"],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
-  {"type":"state","table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["516d66114223","255d8d002172"],"hand_in_progress":true}],"places":{},"seated_players":["516d66114223","255d8d002172"],"display_names":{"516d66114223":"Ann","255d8d002172":"Bo"},"hands_completed":0,"last_hand":null,"stacks":{"516d66114223":40,"255d8d002172":40},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"community_cards":["9h","Qd","8c","Kc","2c"],"players":[{"player_id":"516d66114223","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"255d8d002172","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"255d8d002172","legal_actions":[],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
-  {"type":"state","table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["516d66114223","255d8d002172"],"hand_in_progress":true}],"places":{},"seated_players":["516d66114223","255d8d002172"],"display_names":{"516d66114223":"Ann","255d8d002172":"Bo"},"hands_completed":0,"last_hand":null,"stacks":{"516d66114223":40,"255d8d002172":40},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"community_cards":["9h","Qd","8c","Kc","2c"],"players":[{"player_id":"516d66114223","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"255d8d002172","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"516d66114223","legal_actions":["FOLD","CHECK","BET","ALL_IN"],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
-  {"type":"state","table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["516d66114223","255d8d002172"],"hand_in_progress":true}],"places":{},"seated_players":["516d66114223","255d8d002172"],"display_names":{"516d66114223":"Ann","255d8d002172":"Bo"},"hands_completed":2,"last_hand":{"hand_number":2,"previous_hand_number":1,"table":"T1","is_complete":true,"payouts":{"255d8d002172":2},"community_cards":["Qh","5c","6s","8d","2h"],"revealed_hands":{"255d8d002172":["Kd","8s","9s"],"516d66114223":["Kh","Tc","Jd"]},"hand_descriptions":{"255d8d002172":"Pair of Eights","516d66114223":"High Card, King"},"folded_players":[],"rabbit_hunt_eligible":false,"runout":[{"street":"DEAL_FLOP","community_cards":["Qh","5c","6s"],"revealed_hole_cards":{}},{"street":"DEAL_THIRD_HOLE_CARD","community_cards":["Qh","5c","6s"],"revealed_hole_cards":{}},{"street":"REVEAL_FOURTH_STREET","community_cards":["Qh","5c","6s","8d"],"revealed_hole_cards":{}},{"street":"REVEAL_FIFTH_STREET","community_cards":["Qh","5c","6s","8d","2h"],"revealed_hole_cards":{}}],"stacks_before_payout":{"255d8d002172":0,"516d66114223":78}},"stacks":{"516d66114223":78,"255d8d002172":2},"hand":{"hand_number":3,"small_blind":1,"big_blind":2,"community_cards":[],"players":[{"player_id":"516d66114223","stack":77,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":["Tc","Jc"],"bet_this_street":1},{"player_id":"255d8d002172","stack":0,"folded":false,"all_in":true,"hole_card_count":2,"hole_cards":null,"bet_this_street":2}],"current_actor":"516d66114223","legal_actions":["FOLD","CALL","RAISE","ALL_IN"],"is_complete":false,"payouts":null,"current_bet":2,"min_raise":2,"pot_total":3}}
+  {"type":"state","server_time":1000000000.0,"table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["3274f6032a4d","4b6ea8449e82"],"hand_in_progress":true}],"places":{},"seated_players":["3274f6032a4d","4b6ea8449e82"],"display_names":{"3274f6032a4d":"Ann","4b6ea8449e82":"Bo"},"hands_completed":0,"away":[],"last_hand":null,"stacks":{"3274f6032a4d":40,"4b6ea8449e82":40},"blinds":{"level":1,"next_small_blind":2,"next_big_blind":4,"next_at":1000000900.0},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"button":"3274f6032a4d","small_blind_player":"3274f6032a4d","big_blind_player":"4b6ea8449e82","community_cards":[],"players":[{"player_id":"3274f6032a4d","stack":39,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":["3s","Ac"],"bet_this_street":1},{"player_id":"4b6ea8449e82","stack":38,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":null,"bet_this_street":2}],"current_actor":"3274f6032a4d","turn":"1-0","turn_ends_at":null,"legal_actions":["FOLD","CALL","RAISE","ALL_IN"],"is_complete":false,"payouts":null,"current_bet":2,"min_raise":2,"pot_total":3}},
+  {"type":"state","server_time":1000000000.0,"table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["3274f6032a4d","4b6ea8449e82"],"hand_in_progress":true}],"places":{},"seated_players":["3274f6032a4d","4b6ea8449e82"],"display_names":{"3274f6032a4d":"Ann","4b6ea8449e82":"Bo"},"hands_completed":0,"away":[],"last_hand":null,"stacks":{"3274f6032a4d":40,"4b6ea8449e82":40},"blinds":{"level":1,"next_small_blind":2,"next_big_blind":4,"next_at":1000000900.0},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"button":"3274f6032a4d","small_blind_player":"3274f6032a4d","big_blind_player":"4b6ea8449e82","community_cards":[],"players":[{"player_id":"3274f6032a4d","stack":1,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":["3s","Ac"],"bet_this_street":39},{"player_id":"4b6ea8449e82","stack":38,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":null,"bet_this_street":2}],"current_actor":"4b6ea8449e82","turn":"1-1","turn_ends_at":1000000060.0,"legal_actions":[],"is_complete":false,"payouts":null,"current_bet":39,"min_raise":37,"pot_total":41}},
+  {"type":"state","server_time":1000000000.0,"table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["3274f6032a4d","4b6ea8449e82"],"hand_in_progress":true}],"places":{},"seated_players":["3274f6032a4d","4b6ea8449e82"],"display_names":{"3274f6032a4d":"Ann","4b6ea8449e82":"Bo"},"hands_completed":0,"away":[],"last_hand":null,"stacks":{"3274f6032a4d":40,"4b6ea8449e82":40},"blinds":{"level":1,"next_small_blind":2,"next_big_blind":4,"next_at":1000000900.0},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"button":"3274f6032a4d","small_blind_player":"3274f6032a4d","big_blind_player":"4b6ea8449e82","community_cards":["9h","Qd","8c"],"players":[{"player_id":"3274f6032a4d","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"4b6ea8449e82","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"4b6ea8449e82","turn":"1-2","turn_ends_at":1000000060.0,"legal_actions":[],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
+  {"type":"state","server_time":1000000000.0,"table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["3274f6032a4d","4b6ea8449e82"],"hand_in_progress":true}],"places":{},"seated_players":["3274f6032a4d","4b6ea8449e82"],"display_names":{"3274f6032a4d":"Ann","4b6ea8449e82":"Bo"},"hands_completed":0,"away":[],"last_hand":null,"stacks":{"3274f6032a4d":40,"4b6ea8449e82":40},"blinds":{"level":1,"next_small_blind":2,"next_big_blind":4,"next_at":1000000900.0},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"button":"3274f6032a4d","small_blind_player":"3274f6032a4d","big_blind_player":"4b6ea8449e82","community_cards":["9h","Qd","8c"],"players":[{"player_id":"3274f6032a4d","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"4b6ea8449e82","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"3274f6032a4d","turn":"1-3","turn_ends_at":null,"legal_actions":["FOLD","CHECK","BET","ALL_IN"],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
+  {"type":"state","server_time":1000000000.0,"table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["3274f6032a4d","4b6ea8449e82"],"hand_in_progress":true}],"places":{},"seated_players":["3274f6032a4d","4b6ea8449e82"],"display_names":{"3274f6032a4d":"Ann","4b6ea8449e82":"Bo"},"hands_completed":0,"away":[],"last_hand":null,"stacks":{"3274f6032a4d":40,"4b6ea8449e82":40},"blinds":{"level":1,"next_small_blind":2,"next_big_blind":4,"next_at":1000000900.0},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"button":"3274f6032a4d","small_blind_player":"3274f6032a4d","big_blind_player":"4b6ea8449e82","community_cards":["9h","Qd","8c","Kc"],"players":[{"player_id":"3274f6032a4d","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"4b6ea8449e82","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"4b6ea8449e82","turn":"1-4","turn_ends_at":1000000060.0,"legal_actions":[],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
+  {"type":"state","server_time":1000000000.0,"table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["3274f6032a4d","4b6ea8449e82"],"hand_in_progress":true}],"places":{},"seated_players":["3274f6032a4d","4b6ea8449e82"],"display_names":{"3274f6032a4d":"Ann","4b6ea8449e82":"Bo"},"hands_completed":0,"away":[],"last_hand":null,"stacks":{"3274f6032a4d":40,"4b6ea8449e82":40},"blinds":{"level":1,"next_small_blind":2,"next_big_blind":4,"next_at":1000000900.0},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"button":"3274f6032a4d","small_blind_player":"3274f6032a4d","big_blind_player":"4b6ea8449e82","community_cards":["9h","Qd","8c","Kc"],"players":[{"player_id":"3274f6032a4d","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"4b6ea8449e82","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"3274f6032a4d","turn":"1-5","turn_ends_at":null,"legal_actions":["FOLD","CHECK","BET","ALL_IN"],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
+  {"type":"state","server_time":1000000000.0,"table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["3274f6032a4d","4b6ea8449e82"],"hand_in_progress":true}],"places":{},"seated_players":["3274f6032a4d","4b6ea8449e82"],"display_names":{"3274f6032a4d":"Ann","4b6ea8449e82":"Bo"},"hands_completed":0,"away":[],"last_hand":null,"stacks":{"3274f6032a4d":40,"4b6ea8449e82":40},"blinds":{"level":1,"next_small_blind":2,"next_big_blind":4,"next_at":1000000900.0},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"button":"3274f6032a4d","small_blind_player":"3274f6032a4d","big_blind_player":"4b6ea8449e82","community_cards":["9h","Qd","8c","Kc","2c"],"players":[{"player_id":"3274f6032a4d","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"4b6ea8449e82","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"4b6ea8449e82","turn":"1-6","turn_ends_at":1000000060.0,"legal_actions":[],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
+  {"type":"state","server_time":1000000000.0,"table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["3274f6032a4d","4b6ea8449e82"],"hand_in_progress":true}],"places":{},"seated_players":["3274f6032a4d","4b6ea8449e82"],"display_names":{"3274f6032a4d":"Ann","4b6ea8449e82":"Bo"},"hands_completed":0,"away":[],"last_hand":null,"stacks":{"3274f6032a4d":40,"4b6ea8449e82":40},"blinds":{"level":1,"next_small_blind":2,"next_big_blind":4,"next_at":1000000900.0},"hand":{"hand_number":1,"small_blind":1,"big_blind":2,"button":"3274f6032a4d","small_blind_player":"3274f6032a4d","big_blind_player":"4b6ea8449e82","community_cards":["9h","Qd","8c","Kc","2c"],"players":[{"player_id":"3274f6032a4d","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":["3s","Ac","Ad"],"bet_this_street":0},{"player_id":"4b6ea8449e82","stack":1,"folded":false,"all_in":false,"hole_card_count":3,"hole_cards":null,"bet_this_street":0}],"current_actor":"3274f6032a4d","turn":"1-7","turn_ends_at":null,"legal_actions":["FOLD","CHECK","BET","ALL_IN"],"is_complete":false,"payouts":null,"current_bet":0,"min_raise":2,"pot_total":78}},
+  {"type":"state","server_time":1000000000.0,"table_id":"03a73814","status":"in_progress","max_seats":6,"table_size":6,"viewing_table":"T1","your_table":"T1","tables":[{"table":"T1","players":["3274f6032a4d","4b6ea8449e82"],"hand_in_progress":true}],"places":{},"seated_players":["3274f6032a4d","4b6ea8449e82"],"display_names":{"3274f6032a4d":"Ann","4b6ea8449e82":"Bo"},"hands_completed":2,"away":[],"last_hand":{"hand_number":2,"previous_hand_number":1,"table":"T1","is_complete":true,"payouts":{"4b6ea8449e82":2},"community_cards":["Qh","5c","6s","8d","2h"],"revealed_hands":{"4b6ea8449e82":["Kd","8s","9s"],"3274f6032a4d":["Kh","Tc","Jd"]},"hand_descriptions":{"4b6ea8449e82":"Pair of Eights","3274f6032a4d":"High Card, King"},"folded_players":[],"rabbit_hunt_eligible":false,"rabbit_hunt_cost":1,"rabbit_hunt":null,"runout":[{"street":"DEAL_FLOP","community_cards":["Qh","5c","6s"],"revealed_hole_cards":{}},{"street":"DEAL_THIRD_HOLE_CARD","community_cards":["Qh","5c","6s"],"revealed_hole_cards":{}},{"street":"REVEAL_FOURTH_STREET","community_cards":["Qh","5c","6s","8d"],"revealed_hole_cards":{}},{"street":"REVEAL_FIFTH_STREET","community_cards":["Qh","5c","6s","8d","2h"],"revealed_hole_cards":{}}],"stacks_before_payout":{"4b6ea8449e82":0,"3274f6032a4d":78}},"stacks":{"3274f6032a4d":78,"4b6ea8449e82":2},"blinds":{"level":1,"next_small_blind":2,"next_big_blind":4,"next_at":1000000900.0},"hand":{"hand_number":3,"small_blind":1,"big_blind":2,"button":"3274f6032a4d","small_blind_player":"3274f6032a4d","big_blind_player":"4b6ea8449e82","community_cards":[],"players":[{"player_id":"3274f6032a4d","stack":77,"folded":false,"all_in":false,"hole_card_count":2,"hole_cards":["Tc","Jc"],"bet_this_street":1},{"player_id":"4b6ea8449e82","stack":0,"folded":false,"all_in":true,"hole_card_count":2,"hole_cards":null,"bet_this_street":2}],"current_actor":"3274f6032a4d","turn":"3-0","turn_ends_at":null,"legal_actions":["FOLD","CALL"],"is_complete":false,"payouts":null,"current_bet":2,"min_raise":2,"pot_total":3}}
  ]
 }

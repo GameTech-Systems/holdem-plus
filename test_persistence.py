@@ -42,12 +42,20 @@ def restart():
 
 def everything(game):
     """All that anyone can read about a game."""
+    def read(*args, **kwargs):
+        view = state(game, *args, **kwargs)
+        # The time of day, and when the blinds go up: later by as long as the server was down.
+        del view["server_time"]
+        if view.get("hand"):
+            del view["blinds"]["next_at"]
+        return view
+
     session = api.TABLES[game]
-    views = {None: state(game)}
+    views = {None: read()}
     for table in views[None]["tables"]:
-        views[table["table"]] = state(game, table=table["table"])
+        views[table["table"]] = read(table=table["table"])
     for pid in session.player_ids:
-        views[pid] = state(game, pid)
+        views[pid] = read(pid)
     return (
         views,
         client.get(f"/tables/{game}/hands?limit=500").json(),
@@ -160,7 +168,7 @@ def test_rabbit_hunt_can_be_bought_after_a_restart(store):
     again = client.post(f"/tables/{game}/rabbit-hunt", json={"player_id": buyers[0]})
     assert again.status_code == 400
     hands = client.get(f"/tables/{game}/hands").json()["hands"]
-    assert [h["rabbit_hunt"]["player_id"] for h in hands if h["rabbit_hunt"]] == [buyers[0]]
+    assert [b["player_id"] for h in hands for b in h["rabbit_hunts"]] == [buyers[0]]
 
 
 def test_old_hands_leave_the_file_as_they_leave_the_log(store, monkeypatch):

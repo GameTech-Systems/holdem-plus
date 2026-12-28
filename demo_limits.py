@@ -25,7 +25,7 @@ from typing import Callable, Dict, Optional, Tuple
 RATE_LIMITS: Dict[str, Tuple[int, int]] = {
     "guest": (30, 60),     # POST /guest
     "table": (10, 60),     # POST /tables
-    "join": (30, 60),      # POST /tables/{id}/join and /start
+    "join": (30, 60),      # POST /tables/{id}/join, /practice and /start
     "action": (240, 60),   # POST /tables/{id}/actions, rabbit-hunt, feedback
     "read": (600, 60),     # GET state, hands, analytics (clients poll every 2 s)
 }
@@ -75,7 +75,7 @@ def bucket_for(method: str, path: str) -> Optional[str]:
         if path == "/tables":
             return "table"
         if path.startswith("/tables/"):
-            if path.endswith("/join") or path.endswith("/start"):
+            if path.endswith(("/join", "/practice", "/start")):
                 return "join"
             return "action"
         return "action"
