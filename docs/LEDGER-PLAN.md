@@ -44,4 +44,4 @@ Mirrors the public steps in the owner's private GameTech ledger. One Code step i
 
 ## Phase 6 · New look
 - [x] S29 One shared set of colours, sizes and spacing, with no visible change (Opus · high)
-- [ ] S30 New look: table, Strategy Guide, operator and stats pages; waits for the look to be approved (Opus · xhigh)
+- [x] S30 New look: table, Strategy Guide, operator and stats pages (Opus · xhigh)

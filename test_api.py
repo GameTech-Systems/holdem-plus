@@ -1208,6 +1208,30 @@ def test_bet_amount_is_visible_to_the_non_acting_player():
     assert actor_entry["bet_this_street"] == 20
 
 
+def test_min_raise_is_visible_and_follows_the_last_raise():
+    """What the table client's smallest raise is made of: current_bet plus min_raise is the least one the server takes."""
+    table_id = make_table(max_seats=2, starting_stack=1000)
+    p0, p1 = make_guest(), make_guest()
+    join(table_id, p0)
+    join(table_id, p1)
+    start(table_id)
+
+    def hand():
+        return client.get(f"/tables/{table_id}/state").json()["hand"]
+
+    def raise_to(amount):
+        return client.post(
+            f"/tables/{table_id}/actions",
+            json={"player_id": hand()["current_actor"], "action_type": "RAISE", "amount": amount},
+        )
+
+    assert hand()["min_raise"] == 2  # the big blind
+    assert raise_to(20).status_code == 200
+    assert (hand()["current_bet"], hand()["min_raise"]) == (20, 18)
+    assert raise_to(37).status_code == 400
+    assert raise_to(38).status_code == 200
+
+
 def test_bet_this_street_resets_between_streets():
     table_id = make_table(max_seats=2, starting_stack=1000)
     p0, p1 = make_guest(), make_guest()

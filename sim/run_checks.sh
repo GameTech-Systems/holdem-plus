@@ -10,8 +10,9 @@
 #        static/strategy-data.json to match them exactly                                    ~2 minutes on 4 cores
 #   client the table clients' tests: node --test on static/reveal.js, the recorded states played through /app/ and
 #        /app/legacy/ in Chromium, and the screens around the table (history, demo; in the
-#        current client also saved seats and several tables) against a server. Needs Node 22 and the playwright
-#        package with its Chromium  ~1 minute
+#        current client also saved seats, raising, display settings and several tables) against a server; and a
+#        measurement of every look, table picture and text size, so that no words leave their boxes. Needs Node 22
+#        and the playwright package with its Chromium                                       ~2 minutes
 #   all  py and sim (default; sizes and client are not included, CI runs them)
 #
 # Build products go to a temp directory, so the working tree stays clean. Exits non-zero on the first failure.
@@ -73,7 +74,7 @@ run_sizes() {
 }
 
 run_client() {
-  step "reveal, saved-seat and demo unit tests"
+  step "reveal, saved-seat, raise, seat-place and demo unit tests"
   node --test tools/client_tests/reveal.test.mjs tools/client_tests/client.test.mjs
   python3 -m pip install -q -r requirements.txt
   for client in /app/ /app/legacy/; do
@@ -84,6 +85,8 @@ run_client() {
     step "the screens of $client around the table, against a running server"
     CLIENT_PATH="$client" node --test tools/client_tests/screens.browser.test.js
   done
+  step "every look, table picture and text size of the four pages: nothing leaves its box"
+  node --test tools/client_tests/fit.browser.test.js
 }
 
 if [ "$mode" = client ]; then run_client; printf '\nALL CHECKS PASSED (client)\n'; exit 0; fi

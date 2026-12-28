@@ -7,34 +7,39 @@ audit pass) are in git history: `git show 555ad94:HANDOFF.md`.
 
 ---
 
-## 0. Latest session (2026-12-27): one file for the look, `static/tokens.css` (ledger S29, pull request #17)
+## 0. Latest session (2026-12-28): the new look (ledger S30, pull request #18)
 
-Colours, text sizes, spacing steps and touch sizes of the table client, stats page, Strategy Guide and operator page
-now have names in `static/tokens.css`, which each page loads first. **Nothing looks different; that was the point.**
-The new look (S30) changes values there and waits for its approval. How the file works:
+The table, Strategy Guide, operator page and stats page have the approved look, in three versions the visitor can pick:
+**Felt** (the table starts with it), **Daylight** (the other pages do) and **Night**. How it is put together:
 
-- Names mean the same on every page. A page's own values sit in its block at the end, picked by
-  `<html data-page="guide | operator | stats">`; the table uses the defaults.
-- `--touch-min` is `auto` (no minimum), already applied to every button, field and menu.
-- Nearly equal sizes (0.87rem, 0.88rem) were kept apart on purpose. Merge them when the look changes.
-- One-off nudges (0.15rem, 0.35rem) and the sizes of the playing cards are still written in the rules.
-- `test_styles.py` fails on a colour or text size written anywhere else, and on a name that is missing or unused.
-- The guide's `data-theme` override went: nothing set it. Light or dark follows the device, as before.
-- `static/legacy/` keeps its own styles.
+- `static/tokens.css`: all values. Daylight is the base; Felt and Night replace its colours, fonts and corners inside
+  `@media screen`, so every page prints in Daylight. Text scales with `--k`, and text in seats, buttons and charts is
+  sized from the box it sits in (`cqi`; a long figure also by its number of characters, `.fit`), so it cannot leave it.
+- `static/shared.css`: what the four pages share (top bar, panels, buttons, tables). `static/look.js`: the settings,
+  as attributes on `<html>` and in `localStorage["holdemplus.look"]`, shared by the pages and by open tabs: look, text
+  size (normal, large, largest) and, at the table, table picture (large, small, off) and two- or four-colour cards.
+- `static/fonts/`: Barlow, Figtree and Archivo, served from here, each with its licence.
+- **The table** is one set of markup for all three pictures; the stylesheet arranges it by `data-table`, so a change
+  never disturbs a replay. `felt.light` (`app.js`) says where the "action on" light is: a seat, the dealer or the
+  winners. `felt.say` gives the same in words. `reveal.js` is unchanged.
+- **Raising** is now a size (Min, Half pot, Pot, All in, or a typed amount) and one button that says what it will do
+  (`static/sizes.js`). `/state` has a new public field for it, `hand.min_raise`.
+- **Charts.** Nothing depends on colour alone: tiers are numbered, percentages carry their sign, folds are hollow, bars
+  are labelled. On a phone, tables of words in the guide become lists.
 
-**Verified.** 378 tests; `run_checks.sh client` and `sim`; the browser pass, no failures. Every CSS rule of the four pages, with the names replaced by
-their values, equals the old one in light and dark. 291 screenshots at 390, 768 and 1100 pixels match the old
-version's, apart from capture noise (checked by repeating those shots on both versions). Before and after:
-`docs/shared-styles-2026-12/`. All in headless Chromium against a local server; **nobody has clicked through it.**
+**Verified.** 385 tests; `run_checks.sh client` and `sim`; the browser pass at 390, 768 and 1100 pixels, no failures.
+`tools/client_tests/fit.browser.test.js` is new: it measures every look, picture and text size at those widths for words
+that leave their box, overlaps, text under 15 pixels and, on a phone, anything the next move needs that is out of sight.
+Before and after: `docs/new-look-2026-12/`. All in headless Chromium against a local server; **nobody has clicked
+through it.**
 
-**Seen, not changed.** Printing the operator page from a device in dark mode, with background printing on, gives
-black text on dark green. It did so before.
+**Not drawn:** the dealer button. `/state` does not say who has it.
 
-The session before (S28, pull request #16) made the Preact client `/app/` and kept the old one at `/app/legacy/`
+Two sessions before (S28, pull request #16) made the Preact client `/app/` and kept the old one at `/app/legacy/`
 **for one release; delete it after that** (with its half of `run_checks.sh client`, the `/app/legacy` route and the
 `currentOnly` skips). Outside review of that client covered only `app.js`, `seats.js` and `demo.js`.
 
-Earlier sessions are in git history (`git show f21e318:HANDOFF.md`) and the audit records in `docs/`.
+Earlier sessions are in git history (`git show d6ea2e2:HANDOFF.md`) and the audit records in `docs/`.
 
 ---
 

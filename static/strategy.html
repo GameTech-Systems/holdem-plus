@@ -5,73 +5,77 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hold’em Plus Strategy Guide</title>
 <link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="shared.css">
+<script src="look.js"></script>
 <style>
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-*{box-sizing:border-box}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--text);font:var(--size-body)/1.5 var(--font-body)}
-.wrap{max-width:980px;margin:0 auto;padding:var(--space-13) var(--space-10) var(--space-14)}
-h1,h2,h3{font-family:var(--font-title);font-weight:500;letter-spacing:.01em}
-h1{font-size:var(--size-title);margin:0 0 var(--space-2);line-height:1.1}
-h2{font-size:var(--size-heading);margin:0 0 var(--space-6)}
-h3{font-size:var(--size-subheading);margin:0 0 var(--space-3)}
-.lede{color:var(--muted);max-width:62ch;margin:0 0 1.6rem}
-section{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-panel);padding:var(--panel-pad);margin-bottom:var(--space-10)}
-.steps{display:flex;flex-wrap:wrap;gap:var(--space-4);margin:var(--space-1) 0 var(--space-9)}
-.step{flex:1 1 130px;border-left:3px solid var(--accent);padding:.15rem var(--space-5);font-size:var(--size-label)}
-.step b{display:block;font-size:var(--size-step)}
-.step.plus{background:color-mix(in srgb,var(--accent) 14%,transparent)}
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:var(--size-table)}
-th,td{text-align:left;padding:.45rem var(--space-5);border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600}
-td:first-child{font-weight:600;white-space:nowrap}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--space-11)}
-ul{margin:var(--space-1) 0;padding-left:var(--space-10)}li{margin:var(--space-2) 0}
-.tabs{display:flex;gap:var(--space-3);margin-bottom:var(--space-8);flex-wrap:wrap}
-.tabs button{font:inherit;font-size:var(--size-table);font-weight:600;padding:var(--tab-pad);min-height:var(--touch-min);border-radius:var(--radius-control);border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
-.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-a{color:var(--accent)}
-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.grid{display:grid;grid-template-columns:repeat(13,1fr);gap:2px;min-width:480px;max-width:640px;margin:0 auto}
-.c{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:var(--size-chart);font-weight:600;border-radius:3px;color:var(--tier-text)}
-.t1{background:var(--tier-1)}.t2{background:var(--tier-2)}.t3{background:var(--tier-3)}.t4{background:var(--tier-4)}
-.t0{background:var(--fold);color:var(--fold-text);font-weight:500}
-.legend{display:flex;flex-wrap:wrap;gap:var(--space-3) var(--space-9);font-size:var(--size-legend);margin:var(--space-8) 0 var(--space-1);justify-content:center}
-.legend i{display:inline-block;width:.8rem;height:.8rem;border-radius:2px;margin-right:.35rem;vertical-align:-1px}
-.note{color:var(--muted);font-size:var(--size-note)}
-footer{color:var(--muted);font-size:var(--size-hint);margin-top:1.4rem;max-width:70ch}
-.topnav,.cta{font-size:var(--size-nav)}
-.topnav{margin:0 0 var(--space-9)}
-.topnav a,.cta a{color:var(--accent);font-weight:600}
-.cta{margin:0 0 var(--space-9)}
-.ctl{display:flex;gap:var(--space-5);flex-wrap:wrap;margin-bottom:var(--space-7)}
-select{font:inherit;font-size:var(--size-table);padding:var(--menu-pad);min-height:var(--touch-min);border-radius:var(--radius-control);border:1px solid var(--line);background:var(--panel);color:var(--text)}
-select:disabled{opacity:.45}
-.c{flex-direction:column;line-height:1.1}
-.c b{font-weight:500;font-size:var(--size-chart-number)}
-.c.heat{color:var(--text)}.c.heat span{opacity:.7}
-.c.na{background:var(--fold);color:var(--fold-text)}
-.size{display:flex;align-items:center;gap:var(--space-5);flex:1 1 260px;font-size:var(--size-table)}
-.size input{flex:1;accent-color:var(--accent);min-width:120px}
-.size output{font-weight:600;min-width:6.5em}
-.ticks{display:flex;justify-content:space-between;font-size:var(--size-tick);color:var(--muted);padding:0 var(--space-2)}
+.lede{color:var(--muted);font-size:var(--size-lead);max-width:62ch;margin:0 0 var(--space-6)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem*var(--k)),1fr));gap:var(--space-3);margin:0 0 var(--space-5)}
+.step{border-left:4px solid var(--line);padding:var(--space-1) var(--space-3)}
+.step b{display:block;font-size:var(--size-lead);line-height:1.2}
+.step.plus{border-left-color:var(--accent);background:var(--panel-2)}
+section h3:not(:first-child){margin-top:var(--space-6)}
+.panel .scroll{margin-bottom:var(--space-3)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:var(--space-4) var(--space-7);margin-top:var(--space-6)}
+ul{margin:var(--space-2) 0 var(--space-4);padding-left:1.3em}li{margin:var(--space-3) 0}
+.tabs{display:flex;gap:var(--space-2);margin-bottom:var(--space-5);flex-wrap:wrap}
+.tabs button{flex:1 1 auto}
+.centred{text-align:center}
+summary{cursor:pointer;padding:var(--space-3) 0;font-weight:600}
+.ctl{display:flex;gap:var(--space-3) var(--space-5);flex-wrap:wrap;align-items:center;margin-bottom:var(--space-4)}
+.ctl select{min-width:0}
+.ctl label{max-width:100%;display:flex;gap:var(--space-2) var(--space-3);align-items:center;flex-wrap:wrap}
+select:disabled,input:disabled{opacity:.45}
+.size{flex:1 1 20rem}
+.size input{flex:1 1 8rem;min-width:8rem;min-height:var(--touch-quiet);accent-color:var(--accent)}
+.size output{min-width:7em}
+/* The 13 by 13 charts. The words in a cell are sized from the chart, which is never so narrow that they get small: on
+   a phone it slides sideways. No cell depends on its colour alone: a tier has its number, a percentage is written out,
+   and a fold is an empty outline. */
+.chart{container-type:inline-size;min-width:calc(36rem*var(--k));max-width:44rem;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px}
+.c{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:3px;font:var(--weight-number) var(--size-chart)/1.05 var(--font-number);white-space:nowrap}
+.c b{font-size:var(--size-chart-mark);font-weight:inherit}
+.t1{background:var(--tier-1);color:var(--tier-1-text)}
+.t2{background:var(--tier-2);color:var(--tier-2-text)}
+.t3{background:var(--tier-3);color:var(--tier-3-text)}
+.t4{background:var(--tier-4);color:var(--tier-4-text)}
+.t0,.c.na{color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.legend{justify-content:center}
+.legend i{display:inline-flex;align-items:center;justify-content:center;width:1.7em;height:1.7em;border-radius:3px;font:var(--weight-number) 1em/1 var(--font-number)}
+.ramp{display:inline-block;width:8rem;height:1rem;border-radius:3px;background:linear-gradient(90deg,rgba(var(--heat-down),.85),transparent,rgba(var(--heat-up),.85));box-shadow:inset 0 0 0 1px var(--line)}
 .shift td,.shift th{text-align:right;white-space:nowrap}.shift td:first-child,.shift th:first-child{text-align:left}
-.shift small{display:block;color:var(--muted);font-size:var(--size-mark)}
-.calc-lbl{font-size:var(--size-table);color:var(--muted);display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}
-.calc-btn{font:inherit;font-size:var(--size-table);font-weight:600;padding:var(--button-small-pad);min-height:var(--touch-min);border-radius:var(--radius-control);border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
+.shift td{font-family:var(--font-number)}.shift td:first-child{font-family:var(--font-body)}
+.shift :is(td,th):first-child{position:sticky;left:0;background:var(--panel)}
+#shapes td:first-child{white-space:normal;min-width:9rem}
+.shift small{display:block;color:var(--muted);font-size:var(--size-small)}
+td:first-child{white-space:nowrap}
 #calc-out td:first-child{white-space:normal}
 #calc-out td+td{white-space:nowrap}
-.bar{display:inline-block;width:7rem;height:.6rem;border-radius:3px;vertical-align:-1px;margin:0 var(--space-3);background:linear-gradient(90deg,rgba(var(--heat-down),.85),var(--fold),rgba(var(--heat-up),.85))}
+footer{color:var(--muted);font-size:var(--size-small);margin-top:var(--space-5);max-width:80ch}
+/* On a phone a table of words becomes a list: each row under its first cell, each other cell after its column's name. */
+@media screen and (max-width:640px){
+.words tr:has(th){display:none}
+.words :is(tr,td){display:block}
+.words tr{padding:var(--space-3) 0;border-bottom:1px solid var(--line)}
+.words td{padding:0;border:0}
+.words td:first-child{white-space:normal;font-size:var(--size-lead)}
+.words td[data-label]::before{content:attr(data-label) ": ";color:var(--muted)}
+}
+@media print{.tabs,.ctl{display:none}.chart{min-width:0}}
 </style>
 </head>
 <body>
-<div class="wrap">
-<nav class="topnav" aria-label="Related pages"><a href="index.html">← Play Hold’em Plus</a> · <a href="operator.html">For poker rooms</a></nav>
+<header class="topbar">
+<p class="name">Hold’em Plus</p>
+<nav class="topnav" aria-label="Related pages"><a href="index.html">← Play Hold’em Plus</a> <a href="operator.html">For poker rooms</a></nav>
+<look-settings></look-settings>
+</header>
+<main class="page">
 <h1>Hold’em Plus Poker Strategy Guide</h1>
 <p class="lede">Texas Hold’em with one extra hole card, the <b>plus card</b>, dealt after the flop. Everything else still applies, but best-5-of-8 changes which hands are worth playing and how strong a “good” hand really is.</p>
 
-<section>
+<section class="panel">
 <h2>The rules in one minute</h2>
 <div class="steps">
 <div class="step"><b>Preflop</b>2 hole cards, blinds, first betting round.</div>
@@ -80,7 +84,7 @@ select:disabled{opacity:.45}
 <div class="step"><b>Turn, river</b>One board card each, with betting after both.</div>
 <div class="step"><b>Showdown</b>Best 5 cards from your 3 hole cards plus the 5 board cards.</div>
 </div>
-<div class="scroll"><table>
+<div class="scroll"><table class="words">
 <tr><th></th><th>Texas Hold’em</th><th>Hold’em Plus</th></tr>
 <tr><td>Hole cards</td><td>2</td><td>2, then a 3rd after the flop (folded players never get it)</td></tr>
 <tr><td>Showdown hand</td><td>Best 5 of 7 (21 combinations)</td><td>Best 5 of 8 (56 combinations)</td></tr>
@@ -91,11 +95,11 @@ select:disabled{opacity:.45}
 <p class="note">Unchanged: hand rankings, the A-2-3-4-5 wheel, button and blinds (heads-up, the button posts the small blind), uncalled bets returned, side pots for short all-ins.</p>
 </section>
 
-<section>
+<section class="panel">
 <h2>Starting-hand cheat sheet</h2>
 <div class="tabs" role="tablist">
-<button role="tab" data-tab="2" aria-controls="p2" aria-selected="true">Preflop: 2 cards</button>
-<button role="tab" data-tab="3" aria-controls="p3" aria-selected="false">After the plus card: 3 cards</button>
+<button class="secondary" role="tab" data-tab="2" aria-controls="p2" aria-selected="true">Preflop: 2 cards</button>
+<button class="secondary" role="tab" data-tab="3" aria-controls="p3" aria-selected="false">After the plus card: 3 cards</button>
 </div>
 
 <div id="p2" role="tabpanel">
@@ -104,14 +108,14 @@ select:disabled{opacity:.45}
 <select id="view" aria-label="Chart view"><option value="t">Strategy tiers</option><option value="h">Hold’em equity</option><option value="p">Hold’em Plus equity</option><option value="d">Plus minus Hold’em</option><option value="pr">Plus card pairs you</option><option value="su">Plus card suits you</option><option value="mi">Plus card misses</option></select>
 <label class="size" for="np">Players <input type="range" id="np" min="2" max="10" step="1" value="2" aria-describedby="npout"><output id="npout" for="np">2 (heads-up)</output></label>
 </div>
-<p class="note" id="loadnote" style="text-align:center">Loading the equity data…</p>
-<div class="scroll"><div class="grid" id="grid" role="img" aria-label="13 by 13 starting hand chart. Pairs on the diagonal, suited hands above it, offsuit hands below. The same data is in the table below the chart."></div></div>
+<p class="note centred" id="loadnote">Loading the equity data…</p>
+<div class="scroll"><div class="chart"><div class="grid" id="grid" role="img" aria-label="13 by 13 starting hand chart. Pairs on the diagonal, suited hands above it, offsuit hands below. The same data is in the table below the chart."></div></div></div>
 <div class="legend" id="legend"></div>
-<p class="note" id="viewnote" style="text-align:center"></p>
-<p class="note" style="text-align:center">Pairs on the diagonal · suited above (s) · offsuit below (o). Hover a cell for equity, standard error and all-in EV.</p>
-<details id="dt"><summary class="note" style="cursor:pointer">Show the chart data as a table</summary>
+<p class="note centred" id="viewnote"></p>
+<p class="note centred">Pairs on the diagonal · suited above (s) · offsuit below (o). Hover a cell for equity, standard error and all-in EV.</p>
+<details id="dt"><summary>Show the chart data as a table</summary>
 <div class="scroll"><table id="datatab"></table></div></details>
-<div class="scroll"><table>
+<div class="scroll"><table class="words">
 <tr><th>Tier</th><th>Early seats</th><th>Middle</th><th>Late (cutoff, button)</th><th>Blinds</th></tr>
 <tr><td>Premium</td><td>Raise</td><td>Raise</td><td>Raise or re-raise</td><td>Re-raise</td></tr>
 <tr><td>Strong</td><td>Raise</td><td>Raise</td><td>Raise, call a re-raise</td><td>Call or re-raise</td></tr>
@@ -119,8 +123,8 @@ select:disabled{opacity:.45}
 <tr><td>Speculative</td><td>Fold</td><td>Fold</td><td>Raise if folded to you; call cheap</td><td>Defend cheaply</td></tr>
 </table></div>
 <p class="note">What the plus card does: it pulls every hand toward average. Heads-up, AA falls from 85% to 75% while 72o rises from 35% to 40%. Against five hands, premium pairs lose the most (AA 49% to 35%); move the Players slider to see every table size, and the next section for what changes at short-handed and full-ring tables. The gain follows weakness more than shape: the biggest gainers are the weakest hands (54s +7.7 points heads-up, 52o +7.3), and a suited connector gains only about 0.3 points more than the same connector offsuit. Big offsuit hands lose (A9o: 61% to 54%).</p>
-<h3 style="margin-top:1.1rem">Opening ranges by seat (6-handed, folded to you): provisional</h3>
-<div class="scroll"><table>
+<h3>Opening ranges by seat (6-handed, folded to you): provisional</h3>
+<div class="scroll"><table class="words">
 <tr><th>Seat</th><th>Open with</th></tr>
 <tr><td>Early (under the gun)</td><td>88+, ATs+, KTs+, QTs+, JTs, AKo</td></tr>
 <tr><td>Middle (hijack)</td><td>Early, plus 77–55, AQo, KQo, A9s–A5s, K9s, Q9s, J9s, T9s, 98s</td></tr>
@@ -133,7 +137,7 @@ select:disabled{opacity:.45}
 
 <div id="p3" role="tabpanel" hidden>
 <p class="note">Your plus card arrives before flop betting, so you decide with all 3 cards and the flop in view. Odds are the chance the plus card is one of your outs. Averaged over all flops that is outs ÷ 50. Once you have seen the flop, count the outs still unseen and divide by 47: every out the flop already used lowers it. Here is what the plus card did to your hand:</p>
-<div class="scroll"><table>
+<div class="scroll"><table class="words">
 <tr><th>Your 2 cards</th><th>The plus card…</th><th>Odds</th><th>Play</th></tr>
 <tr><td>Pocket pair</td><td>…is the third of a kind: a hidden set</td><td>≈ 4% on average (2 in 50). 4.3% (2 in 47) if the flop has none of your rank.</td><td>Bet and raise for value. Nobody can put you on it.</td></tr>
 <tr><td>Two unpaired cards</td><td>…pairs one of them</td><td>≈ 12% on average (6 in 50). 12.8% (6 in 47) if the flop has none of your ranks.</td><td>Pairing your higher card with a good kicker is the best ordinary result. Continue.</td></tr>
@@ -141,12 +145,12 @@ select:disabled{opacity:.45}
 <tr><td>Connected</td><td>…extends the run: three to a straight</td><td>Varies with the gap</td><td>Semi-bluff when the flop adds a fourth connector. Avoid non-nut straights on paired or two-flush boards.</td></tr>
 <tr><td>Anything</td><td>…misses completely</td><td>—</td><td>You hold your 2-card hand plus a blocker. Check or fold to pressure with no pair or draw.</td></tr>
 </table></div>
-<h3 style="margin-top:1.1rem">Equity of common three-card hands</h3>
+<h3>Equity of common three-card hands</h3>
 <p class="note">All-in before the flop, if you held exactly these three cards against random opponents who also hold three. Read it as raw strength of the shape; hover a number for its standard error. Fair share is 100 ÷ players: 50% heads-up, 16.7% at 6 players, 10% at 10.</p>
 <div class="scroll"><table id="shapes" class="shift"><tr><th>Three-card shape</th><th>Example</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10 players</th></tr></table></div>
-<h3 style="margin-top:1.1rem">Three-card hand tiers (after you see the flop)</h3>
+<h3>Three-card hand tiers (after you see the flop)</h3>
 <p class="note">Tiers are judgment, not simulation output, and they depend on the board: a flush that is strong on a dry board can be weak when the board is paired or has four to a straight. Re-rate your hand against the actual board on every street.</p>
-<div class="scroll"><table>
+<div class="scroll"><table class="words">
 <tr><th>Tier</th><th>Examples</th><th>Plan</th></tr>
 <tr><td>Monster</td><td>Set or trips in your hand, nut flush, nut straight, full house</td><td>Build the pot. Bet big on wet boards; you rarely need to slow-play.</td></tr>
 <tr><td>Strong</td><td>Overpair with a backup draw, non-nut flush on a dry board, top pair with the best kicker</td><td>Bet for value and protection, and be ready to fold to a big river raise.</td></tr>
@@ -157,7 +161,7 @@ select:disabled{opacity:.45}
 </div>
 </section>
 
-<section id="sizes">
+<section class="panel" id="sizes">
 <h2>Short-handed and full-ring tables</h2>
 <p class="note"><b>Same caution as above: raw strength, not profit.</b> These comparisons are all-in equity against random hands that never fold, simulated at every table size from 2 to 10 players. Use them to see which hands gain or lose as seats fill; the ranges at the end are provisional rule-of-thumb guidance.</p>
 <h3>How hand values shift as players are added</h3>
@@ -189,8 +193,8 @@ select:disabled{opacity:.45}
 </ul>
 </div>
 </div>
-<h3 style="margin-top:1.1rem">Opening ranges for any table size (folded to you): provisional</h3>
-<div class="scroll"><table id="openall">
+<h3>Opening ranges for any table size (folded to you): provisional</h3>
+<div class="scroll"><table id="openall" class="words">
 <tr><th>Players behind you</th><th>Seat</th><th>Open with</th><th>Share of hands</th></tr>
 <tr><td>9</td><td>Under the gun at 10 players</td><td>77+, ATs+, KQs</td><td>5%</td></tr>
 <tr><td>8</td><td>Under the gun at 9 (one seat later at 10)</td><td>77+, ATs+, KTs+</td><td>6%</td></tr>
@@ -205,17 +209,17 @@ select:disabled{opacity:.45}
 <p class="note">How these are built (<code>sim/opening_ranges.py</code>): every hand is scored by the average of two all-in tests, each as a multiple of fair share. The tests are Plus equity against one random hand (the usual pot after a raise) and against every player still to act (the field you must get past). The best-scoring hands are opened up to the share in the last column. With 5, 4, 3 and 2 players behind, that share matches the 6-handed table above, and each extra player behind takes off half a point. A later seat opens everything an earlier seat opens. The rows differ from the 6-handed table in two ways. AKo drops out of the early seats, because big offsuit cards lose the most when several opponents see a plus card. Pairs below 55 never make the cut, because this all-in test cannot see their set value in deep-stacked pots. Position, stack depth, raise size and how opponents play are not modelled, so test these before you trust them.</p>
 </section>
 
-<section id="pushfold">
+<section class="panel" id="pushfold">
 <h2>Short stacks: when to move all in</h2>
 <p class="note">With 20 big blinds or less, tournament play comes down to moving all in or folding. This section solves that game for Hold’em Plus at every seat of every table size, with position and fold equity included: how often everyone behind you folds, and which hands they call with. It is the first model here where opponents fold, and its ranges are computed from its rules by simulation (see the notes below), not a rule of thumb.</p>
 <div class="ctl" id="pf-ctl">
-<label class="calc-lbl">Stack <select id="pf-stack" aria-label="Stack in big blinds"></select></label>
-<label class="calc-lbl">Players <select id="pf-players" aria-label="Players at the table"></select></label>
-<label class="calc-lbl">Your seat <select id="pf-seat" aria-label="Your seat"></select></label>
-<label class="calc-lbl">Show <select id="pf-show" aria-label="Range to show"></select></label>
+<label>Stack <select id="pf-stack" aria-label="Stack in big blinds"></select></label>
+<label>Players <select id="pf-players" aria-label="Players at the table"></select></label>
+<label>Your seat <select id="pf-seat" aria-label="Your seat"></select></label>
+<label>Show <select id="pf-show" aria-label="Range to show"></select></label>
 </div>
 <p id="pf-now" aria-live="polite"></p>
-<div class="scroll"><div class="grid" id="pf-grid" role="img" aria-label="Push or fold chart"></div></div>
+<div class="scroll"><div class="chart"><div class="grid" id="pf-grid" role="img" aria-label="Push or fold chart"></div></div></div>
 <div class="legend"><span><i class="t1"></i><span id="pf-yes">All in</span></span><span><i class="t0"></i>Fold</span></div>
 <p id="pf-pfnote" class="note">Loading the short-stack data…</p>
 <ul>
@@ -226,20 +230,20 @@ select:disabled{opacity:.45}
 <p class="note">How this is worked out (<code>sim/fold_equity.c</code>, data in <code>fold-equity.json</code>): everyone has the same stack and everyone before you folded. You move all in or fold; each player behind calls all in or folds; then the cards come out with no more betting, so nothing after the flop needs modelling. Ranges are found by letting both sides keep answering each other’s average play (fictitious play, 60 rounds, 4,000 deals per hand per round) until they settle. Simplifications: each player behind has one calling range, worked out as if everyone between you and them had folded (players after them are counted). The same range is used when someone has already called, so treat it as too loose for calling behind a caller. The cards of players who folded before you are not removed from the deck. Run in plain Hold’em mode, the same program gives the published heads-up answers to within about a point (small blind moves in with 57.5% of hands against 58.7% at 10 big blinds, and 40.0% against 40% at 20; the big blind calls with 37.3% against 37.6%). Chip values only: it does not include tournament pay jumps (ICM), which call for tighter play near the money.</p>
 </section>
 
-<section id="calc">
+<section class="panel" id="calc">
 <h2>Plus card calculator</h2>
 <p class="note">Pick your two hole cards and the flop. The calculator goes through every one of the 47 cards you cannot see and counts what each would do as your plus card. Exact counts, not a simulation.</p>
 <div class="ctl" id="calc-pick">
-<label class="calc-lbl">Your cards <select id="cc0" aria-label="Hole card 1"></select> <select id="cc1" aria-label="Hole card 2"></select></label>
-<label class="calc-lbl">Flop <select id="cc2" aria-label="Flop card 1"></select> <select id="cc3" aria-label="Flop card 2"></select> <select id="cc4" aria-label="Flop card 3"></select></label>
-<button type="button" id="calc-random" class="calc-btn">Random spot</button>
+<label>Your cards <select id="cc0" aria-label="Hole card 1"></select> <select id="cc1" aria-label="Hole card 2"></select></label>
+<label>Flop <select id="cc2" aria-label="Flop card 1"></select> <select id="cc3" aria-label="Flop card 2"></select> <select id="cc4" aria-label="Flop card 3"></select></label>
+<button type="button" id="calc-random" class="secondary">Random spot</button>
 </div>
 <p id="calc-now" class="note" aria-live="polite"></p>
 <div class="scroll"><table id="calc-out"></table></div>
 <p class="note">“Improves” means a better hand category (pair to two pair, and so on); a better kicker does not count. Draws are new ones only: four to a flush, or four ranks inside any five in a row (ace high or low), where you had neither before. Checked against the Python reference in <code>sim/plus_card_calc.py</code>.</p>
 </section>
 
-<section>
+<section class="panel">
 <h2>Core principles</h2>
 <ul>
 <li><b>The flop is the real decision street.</b> It is the first betting round where every player has all 3 cards.</li>
@@ -252,7 +256,7 @@ select:disabled{opacity:.45}
 </ul>
 </section>
 
-<section>
+<section class="panel">
 <h2>Ring game vs tournament</h2>
 <div class="cols">
 <div>
@@ -279,10 +283,10 @@ select:disabled{opacity:.45}
 </div>
 </section>
 
-<section id="example">
+<section class="panel" id="example">
 <h2>One hand, before and after the plus card</h2>
 <p class="note">The first showcase hand in the demo. Three players see a flop of 9♣ 8♦ 7♠; the turn and river are 2♥ 2♣. Here is each player’s best five cards with only their first two hole cards, then with their plus card added.</p>
-<div class="scroll"><table>
+<div class="scroll"><table class="words">
 <tr><th>Player</th><th>Hole cards</th><th>Best hand with 2 cards</th><th>Plus card</th><th>Best hand with 3 cards</th></tr>
 <tr><td>Kai</td><td>6♥ 6♦</td><td>Two pair, sixes and twos</td><td>T♥</td><td><b>Straight, ten-high</b> (T-9-8-7-6)</td></tr>
 <tr><td>Ada</td><td>A♥ K♦</td><td>Pair of twos</td><td>2♠</td><td>Three of a kind, twos</td></tr>
@@ -291,9 +295,9 @@ select:disabled{opacity:.45}
 <p class="note">Without plus cards Kai’s two pair wins. Give Ada hers and her trips would win. With all three dealt, Kai’s plus card makes a straight, a hand his first two cards could not reach on this board, and he takes the pot. That is the game in one line: more hands improve, so the winning hand is usually bigger, and a strong start is worth less.</p>
 </section>
 
-<section id="glossary">
+<section class="panel" id="glossary">
 <h2>Glossary</h2>
-<div class="scroll"><table>
+<div class="scroll"><table class="words">
 <tr><td>Plus card</td><td>Your third hole card, dealt face down to every player still in after the flop and before flop betting. Folded players never get one.</td></tr>
 <tr><td>Hole cards</td><td>Your private cards: two before the flop, three once the plus card arrives.</td></tr>
 <tr><td>Board</td><td>The five shared cards: the flop (three), the turn and the river.</td></tr>
@@ -308,8 +312,8 @@ select:disabled{opacity:.45}
 
 <p class="cta">Ready to try it? <a href="index.html">Sit down at a play-money table</a>, or watch the three scripted showcase hands (the plus card, Rabbit Runner, and side pots) from the “Watch the demo” button on that page.</p>
 
-<footer>Every number here is reproducible: <a href="https://github.com/GameTech-Systems/holdem-plus/tree/main/sim" style="color:var(--accent)">simulation code, workflow and replication notes on GitHub</a>. Equities are Monte Carlo results against random opponents who never fold, with ties split: 300,000 deals per starting hand heads-up and 150,000 at every table size from 3 to 10 players. The standard error of any one estimate is at most 0.09 points heads-up and 0.13 at the larger tables (hover a cell for its own), and a 95% margin is about twice that. Hold’em and Plus are scored on the same deals, which cuts the noise in their difference by roughly 30% but does not remove it; hover a cell for the difference and its standard error. Equity against random hands is raw strength, not expected profit against real opponents who fold, so use it to rank hands, not to size bets. All-in EV per chip staked is players × equity − 1, which assumes equal stacks all in, no rake and nobody folding. Tiers and ranges are rule-of-thumb guidance informed by these numbers, not solver output. The odds on the three-card tab are exact, from a full enumeration of flops and plus cards (<code>sim/third_card_odds.py</code>).</footer>
-</div>
+<footer>Every number here is reproducible: <a href="https://github.com/GameTech-Systems/holdem-plus/tree/main/sim">simulation code, workflow and replication notes on GitHub</a>. Equities are Monte Carlo results against random opponents who never fold, with ties split: 300,000 deals per starting hand heads-up and 150,000 at every table size from 3 to 10 players. The standard error of any one estimate is at most 0.09 points heads-up and 0.13 at the larger tables (hover a cell for its own), and a 95% margin is about twice that. Hold’em and Plus are scored on the same deals, which cuts the noise in their difference by roughly 30% but does not remove it; hover a cell for the difference and its standard error. Equity against random hands is raw strength, not expected profit against real opponents who fold, so use it to rank hands, not to size bets. All-in EV per chip staked is players × equity − 1, which assumes equal stacks all in, no rake and nobody folding. Tiers and ranges are rule-of-thumb guidance informed by these numbers, not solver output. The odds on the three-card tab are exact, from a full enumeration of flops and plus cards (<code>sim/third_card_odds.py</code>).</footer>
+</main>
 <script>
 const R="AKQJT98765432";
 const T={1:"AA KK QQ JJ TT AKs AKo",
@@ -322,7 +326,7 @@ for(let i=0;i<13;i++)for(let j=0;j<13;j++)names.push(i==j?R[i]+R[j]:i<j?R[i]+R[j
 const NOTE={t:"Strategy tiers, tuned with the equity numbers on the other views. They do not change with the Players slider; see the opening ranges for each table size below.",
 h:"Hold’em equity: your share of the pot if everyone is all-in before the flop.",
 p:"Hold’em Plus equity: the same all-in, with the plus card and best 5 of 8.",
-d:"Plus minus Hold’em in percentage points, scored on the same deals. Green hands gain from the plus card; red hands lose. A difference smaller than about twice its standard error (hover a cell) is within sampling noise.",
+d:"Plus minus Hold’em in percentage points, scored on the same deals. Blue hands gain from the plus card (+); orange hands lose (−). A difference smaller than about twice its standard error (hover a cell) is within sampling noise.",
 pr:"Plus, when your plus card pairs a hole card (trips for a pair).",
 su:"Plus, when your plus card matches your suited hole cards (suited hands only).",
 mi:"Plus, when your plus card neither pairs you nor adds a suit."};
@@ -342,13 +346,13 @@ function draw(){
   names.forEach((h,k)=>{
     const d=document.createElement("div"),s=document.createElement("span");
     s.textContent=h;d.appendChild(s);
-    if(!a){d.className="c t"+(tier[h]||0);}
+    if(!a){d.className="c t"+(tier[h]||0);if(tier[h]){const b=document.createElement("b");b.textContent=tier[h];d.appendChild(b);}}
     else{
       d.className="c heat";const x=a[k],b=document.createElement("b");
       if(x==null){d.classList.add("na");b.textContent="–";}
       else{const dv=x-base,al=.85*Math.abs(dv)/((dv>=0?mx:-mn)||1);
         d.style.background="rgba(var(--heat-"+(dv>=0?"up":"down")+"),"+al.toFixed(2)+")";
-        b.textContent=(v=="d"&&x>0?"+":"")+x.toFixed(1);}
+        b.textContent=(v=="d"&&x>0?"+":"")+x.toFixed(1).replace("-","−");}
       d.appendChild(b);
     }
     const ev=e=>(n*e/100-1>=0?"+":"")+(n*e/100-1).toFixed(2),df=src.p[k]-src.h[k];
@@ -356,8 +360,8 @@ function draw(){
     g.appendChild(d);
   });
   $("viewnote").textContent=NOTE[v]+(v=="t"?"":" Table size: "+sizeName(n)+"."+(v=="d"?"":" Fair share is "+fair.toFixed(1)+"%."));
-  $("legend").innerHTML=!a?'<span><i class="t1"></i>Premium</span><span><i class="t2"></i>Strong</span><span><i class="t3"></i>Playable</span><span><i class="t4"></i>Speculative</span><span><i class="t0"></i>Fold</span>'
-    :'<span>'+(v=="d"?"Loses with the plus card":"Below fair share")+'<span class="bar"></span>'+(v=="d"?"Gains":"Above fair share")+'</span>';
+  $("legend").innerHTML=!a?[1,2,3,4].map(t=>'<span><i class="t'+t+'">'+t+'</i>'+TN[t]+'</span>').join("")+'<span><i class="t0"></i>Fold</span>'
+    :'<span>'+(v=="d"?"Loses with the plus card":"Below fair share")+'<span class="ramp"></span>'+(v=="d"?"Gains":"Above fair share")+'</span>';
 }
 const TN={1:"Premium",2:"Strong",3:"Playable",4:"Speculative"};
 function fillTable(){
@@ -389,6 +393,10 @@ $("view").onchange=draw;$("np").oninput=()=>{draw();fillTable();};
 fetch("strategy-data.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(j=>{
   DS=j.sizes;$("loadnote").hidden=true;draw();fillTable();fillShapes();fillShift();
 }).catch(()=>{$("loadnote").textContent="The equity data (strategy-data.json) could not be loaded. Reload the page, or open it from the demo server rather than from a file.";});
+document.querySelectorAll("table.words").forEach(t=>{
+  const heads=[...t.rows[0].cells].map(c=>c.tagName=="TH"?c.textContent:"");
+  [...t.rows].slice(1).forEach(row=>[...row.cells].forEach((c,i)=>{if(i&&heads[i])c.dataset.label=heads[i];}));
+});
 const tabs=document.querySelectorAll("[data-tab]");
 tabs.forEach(b=>b.onclick=()=>{
   tabs.forEach(x=>x.setAttribute("aria-selected",x===b));

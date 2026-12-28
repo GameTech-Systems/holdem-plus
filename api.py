@@ -1006,12 +1006,13 @@ def _serialize_state(
     # current_bet mirrors the same street/round gating Hand.current_actor_id
     # already uses -- 0 once the hand is complete or between streets,
     # otherwise the amount every player on this street needs to match.
+    # min_raise is the least a bet or raise may add to it, so that a client
+    # can offer the smallest legal raise instead of leaving it to be guessed.
     round_ = hand.flow.current_round
-    current_bet = (
-        round_.current_bet
-        if round_ is not None and hand.flow.street in BETTING_STREETS
-        else 0
-    )
+    if hand.flow.street not in BETTING_STREETS:
+        round_ = None
+    current_bet = round_.current_bet if round_ is not None else 0
+    min_raise = round_.min_raise if round_ is not None else 0
     # Running total of everything committed to the pot so far this hand
     # (every street, not just the current one) -- the number a player
     # actually wants to see next to "current bet," since "what do I need
@@ -1029,6 +1030,7 @@ def _serialize_state(
         "is_complete": hand.is_complete,
         "payouts": hand.result.payouts if hand.is_complete else None,
         "current_bet": current_bet,
+        "min_raise": min_raise,
         "pot_total": pot_total,
     }
     return payload

@@ -6,48 +6,42 @@
 <title>Hold’em Plus for poker rooms</title>
 <meta name="description" content="Hold'em Plus on one page: the rules, the dealing procedure, Rabbit Runner, what the math says, and links to the play-money demo and the Strategy Guide.">
 <link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="shared.css">
+<script src="look.js"></script>
 <style>
-:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:var(--size-body)/1.55 var(--font-body)}
-.wrap{max-width:900px;margin:0 auto;padding:var(--space-13) var(--space-10) var(--space-14)}
-h1,h2,h3{font-family:var(--font-title);font-weight:500;letter-spacing:.01em}
-h1{font-size:var(--size-title);margin:0 0 var(--space-2);line-height:1.1}
-h2{font-size:var(--size-heading);margin:0 0 var(--space-6)}
-.lede{color:var(--muted);max-width:62ch;margin:0 0 1.4rem;font-size:var(--size-lede)}
-section{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-panel);padding:var(--panel-pad);margin-bottom:var(--space-10)}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--space-7);margin:0 0 var(--space-10)}
-.fact{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-panel);padding:var(--space-7) var(--space-9)}
-.fact b{display:block;font-size:var(--size-figure);font-family:var(--font-title);font-weight:500;color:var(--accent)}
-.fact span{color:var(--muted);font-size:var(--size-note)}
-ol,ul{margin:var(--space-1) 0;padding-left:1.3rem}li{margin:var(--space-2) 0}
+.lede{color:var(--muted);font-size:var(--size-lead);max-width:62ch;margin:0 0 var(--space-5)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem*var(--k)),1fr));gap:var(--space-3);margin:0 0 var(--space-4)}
+.fact{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:var(--space-4)}
+.fact b{display:block;color:var(--accent);font:var(--weight-number) var(--size-figure)/1.05 var(--font-number)}
+.fact span{color:var(--muted);line-height:1.3}
+ol,ul{margin:var(--space-1) 0;padding-left:1.4em}li{margin:var(--space-2) 0}
 ol.deal li::marker{color:var(--accent);font-weight:700}
-.plus{background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:4px;padding:0 .25rem}
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:var(--size-table)}
-th,td{text-align:left;padding:.42rem .55rem;border-bottom:1px solid var(--line);vertical-align:middle}
-th{color:var(--muted);font-weight:600}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-td:first-child{font-weight:600;white-space:nowrap}
-.bars{width:38%;min-width:120px}
-@media (max-width:520px){.bars,.legend{display:none}}
-.bar{height:.5rem;border-radius:2px;margin:.12rem 0}
-.bar.h{background:var(--bar-holdem)}.bar.p{background:var(--bar-plus)}
-.legend{display:flex;gap:var(--space-9);font-size:var(--size-legend);color:var(--muted);margin:var(--space-5) 0 0}
-.legend i{display:inline-block;width:.8rem;height:.5rem;border-radius:2px;margin-right:.35rem;vertical-align:1px}
-.note{color:var(--muted);font-size:var(--size-note)}
-.links{display:flex;flex-wrap:wrap;gap:var(--space-5)}
-.links a{display:inline-block;padding:var(--button-link-pad);min-height:var(--touch-min);border-radius:var(--radius-control);border:1px solid var(--accent);color:var(--accent);font-weight:600;text-decoration:none}
-.links a.primary{background:var(--accent);color:var(--on-accent)}
-a{color:var(--accent)}
-a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-footer{color:var(--muted);font-size:var(--size-hint);margin-top:1.4rem;max-width:70ch}
-@media print{body{background:var(--print-bg);color:var(--print-text)}section,.fact{break-inside:avoid;border-color:var(--print-line)}.links a{border:none;padding:0}}
+.plus{background:var(--panel-2);border-radius:4px;padding:0 .25em;font-weight:600}
+td{vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap}
+td.n{font:var(--weight-number) var(--size-lead)/1.2 var(--font-number)}
+tr.total td{border-top:2px solid var(--text)}
+.bars{width:38%;min-width:8rem}
+.bar{height:.7rem;border-radius:0 4px 4px 0;margin:2px 0}
+.bar.h{background:var(--series-holdem)}.bar.p{background:var(--series-plus)}
+.legend i{width:1.2rem;height:.8rem;border-radius:0 4px 4px 0}
+@media screen and (max-width:640px){
+.bars,.legend{display:none}
+.fact{display:grid;grid-template-columns:calc(6rem*var(--k)) minmax(0,1fr);align-items:center;padding:var(--space-3) var(--space-4)}
+}
+.links{display:flex;flex-wrap:wrap;gap:var(--space-3);margin-bottom:var(--space-4)}
+footer{color:var(--muted);font-size:var(--size-small);margin-top:var(--space-5);max-width:80ch}
+@media print{.fact{break-inside:avoid}.links .button{min-height:0;padding:0;border:0;background:none;color:var(--text)}}
 </style>
 </head>
 <body>
-<div class="wrap">
-<h1>Hold’em Plus</h1>
+<header class="topbar">
+<p class="name">Hold’em Plus</p>
+<nav class="topnav" aria-label="Related pages"><a href="index.html">Play the demo</a> <a href="strategy.html">Strategy Guide</a></nav>
+<look-settings></look-settings>
+</header>
+<main class="page">
+<h1>Hold’em Plus for poker rooms</h1>
 <p class="lede">Texas Hold’em with one more hole card, dealt after the flop. Same betting, same hand rankings, same table.
 Players finish with three hole cards and play the best five of eight. This page is the game on one screen, for poker
 rooms deciding whether to try it.</p>
@@ -59,7 +53,7 @@ rooms deciding whether to try it.</p>
  <div class="fact"><b>39</b><span>cards used at a full ten-handed table, burns included: the deck never runs short</span></div>
 </div>
 
-<section id="rules">
+<section class="panel" id="rules">
 <h2>The rules</h2>
 <ul>
  <li>Blinds, button and betting are standard Texas Hold’em.</li>
@@ -74,7 +68,7 @@ rooms deciding whether to try it.</p>
 </ul>
 </section>
 
-<section id="dealing">
+<section class="panel" id="dealing">
 <h2>The dealing procedure</h2>
 <p>All the cards are set out before the flop betting starts, so the dealer’s job after that is running the betting
 and turning cards face up. Nothing is dealt in the middle of later streets.</p>
@@ -94,14 +88,14 @@ and turning cards face up. Nothing is dealt in the middle of later streets.</p>
 ten-handed table, out of 52.</p>
 </section>
 
-<section id="rabbit">
+<section class="panel" id="rabbit">
 <h2>Rabbit Runner</h2>
 <p>A player who folds on the turn may pay a small fee to see the river card the dealer has already set
 face down. A river fold has nothing to buy: that card is already face up. It is information only: it never changes the result of the hand. In the demo the fee is one small blind.
 Because the river is dealt before the flop betting, the card shown is exactly the card that would have come.</p>
 </section>
 
-<section id="math">
+<section class="panel" id="math">
 <h2>What the math says</h2>
 <p>How often a hand makes each category when it is dealt all the way to the river, Hold’em (best five of seven)
 against Hold’em Plus (best five of eight). Both columns come from the same hand evaluator the demo uses.</p>
@@ -111,7 +105,7 @@ against Hold’em Plus (best five of eight). Both columns come from the same han
  <tbody><tr><td colspan="4" class="note">Loading the numbers…</td></tr></tbody>
 </table>
 </div>
-<div class="legend" aria-hidden="true"><span><i style="background:var(--bar-holdem)"></i>Hold’em</span><span><i style="background:var(--bar-plus)"></i>Hold’em Plus</span></div>
+<div class="legend" aria-hidden="true"><span><i class="bar h"></i>Upper bar: Hold’em</span><span><i class="bar p"></i>Lower bar: Hold’em Plus</span></div>
 <p class="note" id="math-note">Simulated hands, every hand dealt to the river with no folding.
 Real showdowns run stronger than this because weak hands fold. Source: <code>sim/operator_numbers.py</code> in the
 public repository.</p>
@@ -121,12 +115,12 @@ become rarer, and the hand that wins a showdown tends to be bigger than in Hold�
 size from two to ten players.</p>
 </section>
 
-<section id="try">
+<section class="panel" id="try">
 <h2>Try it</h2>
 <div class="links">
- <a class="primary" href="index.html">Play-money demo table</a>
- <a href="strategy.html">Strategy Guide</a>
- <a href="index.html#demo-teaser">Watch the three showcase hands</a>
+ <a class="button" href="index.html">Play-money demo table</a>
+ <a class="button secondary" href="strategy.html">Strategy Guide</a>
+ <a class="button secondary" href="index.html#demo-teaser">Watch the three showcase hands</a>
 </div>
 <p class="note">The demo is play money only: no real-money paths, no accounts, no rake. Seat a few players from
 different browsers or devices and play a few hands; the “Watch the demo” button plays three scripted hands
@@ -135,7 +129,7 @@ different browsers or devices and play a few hands; the “Watch the demo” but
 
 <footer>Hold’em Plus demo software is open source under the Apache 2.0 licence. This page describes the game and its
 math only.</footer>
-</div>
+</main>
 <script>
 (function(){
   var tbody=document.querySelector('#cat-table tbody');
@@ -160,11 +154,11 @@ math only.</footer>
     var tr=document.createElement('tr');
     tr.innerHTML='<td>Straight or better</td><td class="n"></td><td class="n"></td><td class="bars"></td>';
     tr.children[1].textContent=pct(s.holdem_pct);tr.children[2].textContent=pct(s.plus_pct);
-    tr.style.borderTop='2px solid var(--line)';tbody.appendChild(tr);
+    tr.className='total';tbody.appendChild(tr);
     var ratio=s.plus_pct/s.holdem_pct;
     document.getElementById('f-strong').textContent=ratio.toFixed(1)+'×';
     document.getElementById('math-note').firstChild.textContent=
-      d.hands_per_game.toLocaleString('en-US')+' simulated hands of each game, every hand dealt to the river with no folding. ';
+      d.hands_per_game.toLocaleString('en-US')+' simulated hands of each game, every hand dealt to the river with no folding.\nReal showdowns run stronger than this because weak hands fold. Source: ';
   }).catch(function(){
     tbody.innerHTML='<tr><td colspan="4" class="note">The numbers could not be loaded. They are in operator-numbers.json beside this page.</td></tr>';
   });

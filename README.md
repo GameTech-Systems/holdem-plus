@@ -29,9 +29,11 @@ demo_showcase.py            three scripted, deterministic showcase hands (GET /d
 api.py                      REST + WebSocket layer
 persistence.py              optional SQLite copy of the games, so a restart keeps them
 example_usage.py            runnable orchestrator example
-test_*.py                   378 tests (pytest)
+test_*.py                   385 tests (pytest)
 static/index.html, app.js   the demo table client (Preact, no build step), served at /app/; links to the Strategy Guide
-static/tokens.css           every colour, text size, spacing step and touch size of the four pages
+static/tokens.css           every colour, font, text size and spacing step of the four pages, in three looks
+static/look.js              the display settings: look, text size, table picture, four-colour cards
+static/fonts/               the fonts, served from here, with their licences
 static/reveal.js            when and in what order the client replays a finished hand (no DOM)
 static/legacy/              the previous client (vanilla JS), served at /app/legacy/ for one release
 tools/client_tests/         recorded game states, and the tests that play them through the client
@@ -49,8 +51,9 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 378 passed
-bash sim/run_checks.sh client    # the table clients' reveal tests (needs Node 22 and Playwright with Chromium)
+bash sim/run_checks.sh py        # pytest: 385 passed
+bash sim/run_checks.sh client    # the table clients' tests, and that no words leave their boxes (needs Node 22 and
+                                 # Playwright with Chromium)
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
 python3 example_usage.py         # orchestrator demo, no network
 uvicorn api:app --reload         # server on http://127.0.0.1:8000
@@ -115,8 +118,8 @@ winner is read from `payouts`). Both are empty for a hand that ends by fold. The
 the felt with a Skip button, in the order and at the pace set by `static/reveal.js`. The replay is tested in
 headless Chromium (`tools/client_tests/`); **no person has watched it on the deployed site**.
 
-**Live bet visibility.** The live `hand` payload carries `current_bet`, `pot_total` and each player's
-`bet_this_street`, public to every viewer.
+**Live bet visibility.** The live `hand` payload carries `current_bet`, `min_raise` (the least a bet or raise may
+add to it), `pot_total` and each player's `bet_this_street`, public to every viewer.
 
 **Analytics.** `GET /tables/<id>/analytics` returns hands/hour, average pot in big blinds, showdown frequency, the
 showdown category distribution and a same-evaluator standard-Hold'em baseline; `POST /tables/<id>/feedback`

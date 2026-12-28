@@ -1,330 +1,333 @@
-/* The table client. Its colours, sizes and spacing are named in tokens.css. */
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-body);
-  font-size: var(--size-body);
-  line-height: 1.45;
-}
-header {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 2.5rem var(--space-12) var(--space-9);
-}
-h1 {
-  font-family: var(--font-title);
-  font-weight: 500;
-  font-size: var(--size-title);
-  margin: 0 0 var(--space-2);
-  letter-spacing: 0.01em;
-}
-header p {
-  color: var(--muted);
-  margin: 0;
-  max-width: 60ch;
-}
-main {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 0 var(--space-12) var(--space-14);
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-12);
-}
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  padding: var(--panel-pad);
-}
-.panel h2 {
-  font-size: var(--size-heading);
-  font-weight: 600;
-  color: var(--muted);
-  margin: 0 0 var(--space-8);
-}
-label {
-  display: block;
-  font-size: var(--size-label);
-  color: var(--muted);
-  margin-bottom: var(--space-2);
-}
-input[type=text], input[type=number], select {
-  width: 100%;
-  background: var(--inset);
-  border: 1px solid var(--line);
-  color: var(--text);
-  padding: var(--field-pad);
-  min-height: var(--touch-min);
-  border-radius: var(--radius-control);
-  font-size: var(--size-field);
-}
-.row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end; }
-.row > div { flex: 1; min-width: 160px; }
-button {
-  background: var(--accent);
-  color: var(--on-accent);
-  border: none;
-  padding: var(--button-pad);
-  min-height: var(--touch-min);
-  border-radius: var(--radius-control);
-  font-size: var(--size-button);
-  font-weight: 600;
-  cursor: pointer;
-}
-button:hover { filter: brightness(1.08); }
-button:disabled { opacity: 0.4; cursor: not-allowed; }
-button.secondary {
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--text);
-}
-button.danger { background: var(--danger); color: var(--text); }
+/* The table client. Colours, sizes and spacing are named in tokens.css; the top bar, buttons and panels are in
+   shared.css. The table picture follows <html data-table="large | small | off">, set by look.js. */
+.intro { max-width: 1000px; margin: 0 auto; padding: var(--space-5) var(--space-4) 0; font-size: var(--size-lead); color: var(--muted); }
+main { max-width: 1000px; margin: 0 auto; padding: var(--space-4) var(--space-4) var(--space-8); }
+.hint { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--size-body); }
+.hint:empty { display: none; }
 
-.table-wrap {
-  display: flex;
-  justify-content: center;
-  padding: var(--space-13) 0 5.5rem;
+/* In a game, or the demo, the table gets the room. */
+:root[data-screen="game"] .intro, body:has(#demo-panel) .intro { display: none; }
+:root[data-screen="game"] main { max-width: 1320px; padding-top: var(--space-3); }
+@media (max-width: 1000px) { :root[data-screen="game"] .topnav { display: none; } }
+@media (max-width: 480px) {
+  :root[data-screen="game"] .topbar .name { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 }
-.felt {
-  position: relative;
-  width: 100%;
-  max-width: 720px;
-  aspect-ratio: 16 / 9;
-  background: radial-gradient(ellipse at center, var(--felt) 0%, var(--felt-edge) 100%);
-  border-radius: 50% / 40%;
-  border: 10px solid var(--felt-rim);
-  box-shadow: inset 0 0 60px var(--felt-inner-shadow), 0 10px 30px var(--felt-drop-shadow);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.board {
-  text-align: center;
-}
-.community-cards { display: flex; gap: var(--space-3); justify-content: center; margin-bottom: var(--space-5); min-height: 3.6rem; }
-.pot-line { color: var(--accent); font-size: var(--size-pot); font-weight: 600; }
+
+/* ---- Before the game ---- */
+.row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.row > div { flex: 1 1 12rem; }
+.row > div:has(> button) { flex: 0 1 auto; }
+.row input, .row select { display: block; width: 100%; margin-top: var(--space-1); }
+.join-row { margin-top: var(--space-4); }
+summary { cursor: pointer; }
+#several-tables > summary { min-height: var(--touch-quiet); padding: var(--space-2) 0; font-weight: 600; }
+.saved-seat { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); }
+.saved-seat span { flex: 1 1 14rem; overflow-wrap: anywhere; }
+#demo-teaser { border-color: var(--accent); }
+.seated b { font-size: var(--size-heading); }
+#btn-leave-lobby { display: block; margin-top: var(--space-4); }
+
+/* ---- Playing cards ---- */
+.card, .slot { flex: none; width: var(--w); height: calc(var(--w) * 1.32); border-radius: calc(var(--w) * 0.12); }
 .card {
-  width: 2.4rem;
-  height: 3.4rem;
-  background: var(--card-face);
-  border-radius: 5px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: var(--size-card);
+  background: var(--card-face);
   color: var(--card-black);
+  box-shadow: 0 0 0 1px var(--card-edge);
+  font: 700 var(--size-card)/0.95 var(--font-number);
 }
-.card.red { color: var(--card-red); }
-.card.back {
-  background: repeating-linear-gradient(45deg, var(--card-back), var(--card-back) 4px, var(--card-back-stripe) 4px, var(--card-back-stripe) 8px);
-}
-
-.seats {
-  position: absolute;
-  inset: 0;
-}
-.seat {
-  position: absolute;
-  background: var(--seat);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-box);
-  padding: var(--space-4) var(--space-6);
-  min-width: 120px;
-  font-size: var(--size-seat);
-}
-.seat .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11rem; }
-/* Below 640px the oval cannot hold the seats without them overlapping
-   each other, the board and the panel underneath (found in the
-   2026-12 browser pass at 4 and 6 seats). The felt becomes a rounded
-   panel: board first, then the seats in a two-column grid. */
-@media (max-width: 640px) {
-  .table-wrap { padding: var(--space-9) 0; }
-  .felt {
-    aspect-ratio: auto;
-    border-radius: 18px;
-    border-width: 6px;
-    flex-direction: column;
-    align-items: stretch;
-    padding: var(--space-7);
-    gap: var(--space-7);
-  }
-  .board { order: -1; }
-  .community-cards { flex-wrap: wrap; }
-  .community-cards .card { width: 2.1rem; height: 3rem; font-size: var(--size-card-phone); }
-  .seats { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
-  .seat { position: static; left: auto !important; top: auto !important; min-width: 0; }
-  .seat .name { max-width: none; }
-}
-.seat.you { border-color: var(--accent); }
-.seat.active { box-shadow: 0 0 0 2px var(--accent); }
-.seat.folded { opacity: 0.4; }
-.seat .name { font-weight: 600; margin-bottom: 0.15rem; }
-.seat .stack { color: var(--muted); }
-.seat .bet { color: var(--accent); font-weight: 600; }
-.seat .cards { display: flex; gap: var(--space-1); margin-top: var(--space-2); }
-.seat .cards .card { width: 1.5rem; height: 2.1rem; font-size: var(--size-card-seat); }
-.badge {
-  display: inline-block;
-  font-size: var(--size-badge);
-  padding: 0.05rem var(--space-3);
-  border-radius: 4px;
-  margin-left: var(--space-2);
-}
-.badge.allin { background: var(--danger); }
-.badge.win { background: var(--win); }
-
-.actions { display: flex; gap: var(--space-5); flex-wrap: wrap; align-items: center; }
-.actions input[type=number] { width: 100px; }
-
-#log {
-  font-size: var(--size-note);
-  color: var(--muted);
-  max-height: 160px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column-reverse;
-}
-#log div { padding: 0.15rem 0; border-bottom: 1px solid var(--line); }
-
-.hint { font-size: var(--size-hint); color: var(--muted); margin-top: var(--space-4); }
-a { color: var(--accent); }
-/* Site navigation: the demo and the Strategy Guide link to each other. The guide opens in a new tab on
-   purpose, so reading it does not take you away from the table. */
-.topnav { margin: var(--space-8) 0 0; font-size: var(--size-nav); color: var(--muted); }
-.topnav a { font-weight: 600; }
-
-#last-hand-banner {
-  display: none;
-  background: var(--notice);
-  border: 1px solid var(--notice-line);
-  border-radius: var(--radius-box);
-  padding: var(--space-6) var(--space-9);
-  margin-bottom: var(--space-9);
-  font-size: var(--size-notice);
-}
-#last-hand-banner.visible { display: block; }
-#last-hand-banner .winners { color: var(--win); font-weight: 700; }
-
-.stats-link { font-size: var(--size-hint); font-weight: 600; color: var(--accent); margin-left: var(--space-5); }
-
-/* Hand reveal sequence (reveal.js) -- the felt-side
-   playback of a just-finished hand's runout/showdown. Reuses .seat
-   and .card from the live table above; these are the only additions
-   layered on top. */
-.seat.showdown-winner { box-shadow: 0 0 0 2px var(--win); }
-.showdown-desc {
-  margin-top: var(--space-2);
-  font-size: var(--size-hand);
-  color: var(--muted);
-}
-.seat.showdown-winner .showdown-desc { color: var(--win); font-weight: 600; }
+.card .pip { font-family: Arial, "Segoe UI Symbol", sans-serif; font-size: var(--size-pip); }
+.card.hearts, .card.diamonds { color: var(--card-red); }
+:root[data-cards="four"] .card.diamonds { color: var(--card-blue); }
+:root[data-cards="four"] .card.clubs { color: var(--card-green); }
+.card.back { background: repeating-linear-gradient(45deg, var(--panel-2) 0 4px, var(--line) 4px 7px); box-shadow: 0 0 0 1px var(--muted); }
+.card.plus { box-shadow: 0 0 0 calc(1px + var(--w) * 0.035) var(--accent); }
+/* A rabbit hunt's river: never to be read as a fifth board card. */
+.card.peek { opacity: 0.8; outline: 3px dashed var(--accent); outline-offset: 2px; }
+.slot { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--line); }
+.cards, .community-cards, .history-cards { display: flex; gap: calc(var(--w) * 0.1); }
 @keyframes reveal-card-in {
   from { opacity: 0; transform: scale(0.85) translateY(4px); }
   to { opacity: 1; transform: none; }
 }
 .card.reveal-in { animation: reveal-card-in 0.3s ease forwards; }
 
-[hidden] { display: none !important; }
-.spaced { margin-top: var(--space-9); }
-.join-row { margin-top: var(--space-8); }
-#last-hand-banner button { margin-left: var(--space-5); }
-#last-hand-banner .hint { margin-top: 0.35rem; }
+/* ---- A seat ---- */
+.seat { container-type: inline-size; min-width: 0; padding: var(--space-2); border: 1px solid transparent; border-radius: var(--radius); background: var(--panel); }
+.seat-in {
+  display: grid;
+  grid-template: "name cards" auto "stack stack" auto "state state" minmax(1.2em, auto) "desc desc" auto / minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 2px;
+  line-height: 1.2;
+  font-size: var(--size-seat-note);
+}
+.seat .name { grid-area: name; display: flex; gap: 0.25em; white-space: nowrap; font-size: var(--size-seat-name); font-weight: 600; }
+.seat .name span { overflow: hidden; text-overflow: ellipsis; }
+.seat .stack { grid-area: stack; container-type: inline-size; }
+.stack b { display: block; font: var(--weight-number) min(var(--size-seat-stack), var(--fit))/1.05 var(--font-number); }
+.seat .state { grid-area: state; display: flex; flex-wrap: wrap; gap: 0 0.5em; font-weight: 600; }
+.seat .cards { grid-area: cards; --w: 12px; gap: 0; justify-content: flex-end; }
+.seat .cards .back:not(:first-child) { margin-left: -9px; }
+.seat.folded:not(.shown, .you) .cards { display: none; }
+.showdown-desc { grid-area: desc; font-weight: 600; }
+.showdown-desc:empty { display: none; }
+/* Cards that have been turned up need the width; the chips move up beside the name. */
+.seat.shown:not(.you) .seat-in { grid-template: "name stack" auto "cards cards" auto "state state" auto "desc desc" auto / minmax(0, 1fr) auto; row-gap: 3px; }
+.seat.shown:not(.you) .stack { container-type: normal; }
+.seat.shown:not(.you) .stack b { font-size: var(--size-seat-note); }
+.seat.shown:not(.you) .cards { --w: min(28cqi, 2.75rem); gap: calc(var(--w) * 0.12); justify-content: flex-start; padding: 2px; }
+@container (min-width: 190px) {
+  .seat:not(.you) .seat-in, .seat.shown:not(.you) .seat-in {
+    grid-template: "name cards" auto "stack cards" auto "state cards" minmax(1.2em, auto) "desc desc" auto / minmax(0, 1fr) auto;
+  }
+  .seat:not(.you) .cards { --w: 20px; }
+}
+.seat.folded { border-color: var(--line); background: transparent; color: var(--muted); }
+.seat.folded .card { opacity: 0.6; }
+.seat.lit { background: var(--accent); color: var(--on-accent); }
+.seat.lit .card.plus { box-shadow: 0 0 0 calc(1px + var(--w) * 0.035) var(--on-accent); }
+.badge { display: inline-block; padding: 0 0.4em; border: 1px solid currentColor; border-radius: var(--radius-small); font-weight: 700; white-space: nowrap; }
+.badge.win { background: var(--text); border-color: var(--text); color: var(--bg); }
 
-summary { cursor: pointer; }
-#several-tables > summary { font-size: var(--size-label); color: var(--muted); }
-.saved-seat { display: flex; gap: var(--space-5); flex-wrap: wrap; align-items: center; margin-top: var(--space-4); }
-.saved-seat span { margin-right: auto; }
-.switcher { display: flex; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-5); }
+/* ---- The table, with the picture small or off: seats in rows, then the board ---- */
+.play { container-type: inline-size; }
+.felt { display: grid; gap: var(--space-4); }
+.others {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(max(6.4rem, (100% - (var(--others) - 1) * var(--space-2)) / var(--others)), 1fr));
+  max-width: calc(var(--others) * 19rem);
+}
+.board { container-type: inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 var(--space-4); }
+.community-cards { grid-row: 1 / span 2; --w: clamp(2.75rem, 14.5cqi, 7.5rem); min-height: calc(var(--w) * 1.32); }
+.pot { container-type: inline-size; align-self: end; text-align: right; line-height: 1; }
+.pot-label { display: block; color: var(--muted); font-size: var(--size-body); }
+.pot b { font: var(--weight-number) min(var(--size-pot), var(--fit))/1 var(--font-number); }
+.pot-line { grid-column: 2; align-self: start; text-wrap: balance; text-align: right; color: var(--muted); font-size: var(--size-small); line-height: 1.2; }
+.rail, .felt > .lamp, .dealer-spot, .you-spot { display: none; }
+
+/* ---- The viewer's cards, whose turn it is, and the buttons ---- */
+.you-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: var(--space-4) var(--space-5); margin-top: var(--space-5); }
+.move { grid-column: -2 / -1; min-width: 0; }
+.you-row > .move:first-child { grid-column: 1 / -1; }
+.seat.you {
+  container-type: normal;
+  --w: clamp(5rem, 9.5cqi, 7.5rem);
+  width: calc(var(--w) * 3.2 + 2 * var(--space-2) + 10px);
+  border-color: var(--line);
+}
+.seat.you .seat-in { grid-template: "name state" auto "stack stack" auto "cards cards" auto "desc desc" auto / minmax(0, 1fr) auto; font-size: var(--size-small); row-gap: 3px; }
+.seat.you .name { font-size: max(15px, min(var(--size-body), 4.6cqi)); }
+.seat.you .stack b { font-size: min(var(--size-you-stack), var(--fit)); }
+.seat.you .state { justify-content: flex-end; }
+.seat.you .cards { --w: inherit; gap: calc(var(--w) * 0.1); justify-content: flex-start; padding: 4px; }
+.seat.you .slot { color: var(--muted); font-size: var(--size-seat-note); line-height: 1.1; text-align: center; }
+.seat.you.lit { background: var(--panel); color: var(--text); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.seat.you.lit .card.plus { box-shadow: 0 0 0 calc(1px + var(--w) * 0.035) var(--accent); }
+
+.say { display: flex; align-items: center; gap: var(--space-3) var(--space-4); margin-bottom: var(--space-3); }
+#turn-hint { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-4); }
+#turn-hint h2 { margin: 0; font-size: var(--size-title); line-height: 1.1; }
+#turn-hint p { margin: 0; color: var(--muted); }
+#turn-hint b { color: var(--text); font-size: var(--size-title); line-height: 1; }
+.demo-say { margin: 0; font-size: var(--size-heading); font-weight: 700; line-height: 1.15; }
+
+.actions { min-height: calc(var(--touch-main) + var(--space-2) + var(--touch-quiet)); } /* so nothing moves when it is not your turn */
+.actions:has(> button) { min-height: 0; }
+.actions > button { min-width: 10rem; min-height: var(--touch-main); font-size: var(--size-lead); }
+.main-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+.main-buttons button { container-type: inline-size; min-height: var(--touch-main); padding: var(--space-1) var(--space-2); }
+.main-in { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0 0.3em; font-size: var(--size-action); line-height: 1; }
+.main-in b { font: var(--weight-number) min(var(--size-action-number), var(--fit))/1 var(--font-number); }
+.main-in small { font-size: max(15px, 0.6em); }
+@container (min-width: 210px) {
+  .main-in { flex-direction: row; flex-wrap: wrap; align-items: baseline; font-size: min(var(--size-action-line), var(--fit)); }
+  .main-in b { font-size: inherit; }
+}
+.sizes { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.sizes button { flex: 1 1 auto; min-height: var(--touch-quiet); padding: var(--space-1) var(--space-2); white-space: nowrap; background: transparent; }
+.sizes button[aria-pressed="true"] { background: var(--panel-2); }
+.sizes input { appearance: textfield; flex: 1 1 5.5em; width: 5.5em; min-width: 5.5em; min-height: var(--touch-quiet); padding: var(--space-1) var(--space-2); text-align: center; }
+.sizes input::-webkit-inner-spin-button { display: none; }
+
+@container (max-width: 640px) {
+  .community-cards { grid-row: auto; --w: clamp(2.4rem, 13.5cqi, 5rem); }
+  .pot { align-self: center; }
+  .pot-line { grid-column: 1 / -1; margin-top: var(--space-1); text-align: left; }
+  .you-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-3); }
+  .you-row > .move { grid-column: 1; }
+  .seat.you { --w: min(21cqi, 6rem); width: auto; padding: var(--space-2); }
+  .seat.you .seat-in {
+    grid-template: "cards name" auto "cards stack" auto "cards state" minmax(1.2em, 1fr) "desc desc" auto / auto minmax(0, 1fr);
+    column-gap: var(--space-3);
+  }
+  .seat.you .state { justify-content: flex-start; }
+  .felt { gap: var(--space-3); }
+}
+/* The viewer's cards and buttons stay in sight, however many seats there are. */
+@media (min-height: 560px) {
+  #game-section .you-row { position: sticky; bottom: 0; z-index: 3; padding: var(--space-2) 0 var(--space-3); background: var(--bg); }
+}
+@media (max-width: 640px) and (min-height: 560px) {
+  #game-section .you-row { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); border-top: 1px solid var(--line); }
+  /* With larger text, or nine or ten players, all of it is taller than the screen: the board comes first, and the
+     last seats may go under. */
+  :root:not([data-text="normal"], [data-table="large"]) #game-section .board,
+  :root:not([data-table="large"]) #game-section .felt:has(.seat:nth-child(8)) .board { order: -1; }
+}
+
+/* ---- The small picture: a little oval beside the words ---- */
+.small-picture { display: none; position: relative; flex: none; width: calc(6.5rem * var(--k)); height: calc(3.75rem * var(--k)); }
+:root[data-table="small"] .small-picture { display: block; }
+.small-picture .rail { display: block; position: absolute; inset: 8px; border: 5px solid var(--rail); border-radius: 50%; background: var(--felt); }
+.small-picture .deck { position: absolute; left: 50%; top: 50%; width: 9px; height: 13px; transform: translate(-50%, -50%); border-radius: 2px; background: var(--muted); }
+.dot, .small-picture .lamp { position: absolute; left: calc(50% + (50% - 10px) * var(--c)); top: calc(50% + (50% - 10px) * var(--s)); transform: translate(-50%, -50%); border-radius: 50%; }
+.dot { width: 12px; height: 12px; background: var(--text); box-shadow: 0 0 0 2px var(--bg); }
+.dot.folded { background: var(--bg); box-shadow: inset 0 0 0 2px var(--muted); }
+.lamp { width: 20px; height: 20px; background: var(--lamp); box-shadow: 0 0 0 3px var(--bg), 0 0 14px 7px var(--lamp); transition: left 0.35s, top 0.35s; }
+.small-picture .at-dealer { --c: 0; --s: 0; }
+
+/* ---- The large picture: everyone around an oval, the board in the middle ---- */
+:root[data-table="large"] .felt {
+  --seat-w: clamp(min(6.1rem, 31cqi), 14.5cqi, 11.3rem);
+  --seat-h: calc(6.2rem * var(--k));
+  --middle: max(var(--seat-h) + 1.7rem * var(--k), 50% - 6rem * var(--k)); /* the dealer; the board hangs under it */
+  position: relative;
+  display: block;
+  height: max(24.5rem * var(--k), 6.2rem * var(--k) + (var(--rows) - 1) * 6.8rem * var(--k));
+}
+:root[data-table="large"] .felt:not(:has(.rail)) { height: auto; }
+:root[data-table="large"] .felt > .rail {
+  display: block;
+  position: absolute;
+  inset: calc(var(--seat-h) * 0.4) calc(var(--seat-w) * 0.4);
+  border: clamp(8px, 1.4cqi, 18px) solid var(--rail);
+  border-radius: 50%;
+  background: var(--felt);
+}
+:root[data-table="large"] .others { display: block; max-width: none; }
+:root[data-table="large"] .others .seat {
+  position: absolute;
+  z-index: 1;
+  left: calc(50% + (50% - var(--seat-w) / 2) * var(--x));
+  top: calc(50% + (50% - var(--seat-h) / 2) * var(--y));
+  transform: translate(-50%, -50%);
+  width: var(--seat-w);
+  min-height: var(--seat-h);
+  --x: var(--c);
+  --y: var(--oval-y);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+@container (max-width: 190px) { :root[data-table="large"] .others .ranks { display: none; } }
+:root[data-table="large"] .others .shown .state { position: absolute; top: 0; left: calc(50% + 50% * var(--col)); transform: translate(calc(-50% - 50% * var(--col)), -60%); flex-wrap: nowrap; gap: 3px; } /* on the outer side: the light is on the inner */
+:root[data-table="large"] .others .shown .state > * { padding: 0 0.4em; border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--bg); color: var(--text); }
+:root[data-table="large"] .others .shown .state > .win { background: var(--text); border-color: var(--text); color: var(--bg); }
+:root[data-table="large"] .others .seat.folded { background: var(--bg); }
+:root[data-table="large"] .board {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--middle) + 0.9rem * var(--k));
+  transform: translateX(-50%);
+  width: calc(100% - 2 * var(--seat-w) - 1rem);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+:root[data-table="large"] .community-cards { grid-row: auto; --w: min(17.5cqi, 3.9rem * var(--k)); }
+:root[data-table="large"] .pot { container-type: normal; display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-1); }
+:root[data-table="large"] .pot b { font-size: min(var(--size-pot-oval), 0.72 * var(--fit)); }
+:root[data-table="large"] .pot-line { grid-column: 1; text-align: center; }
+:root[data-table="large"] :is(.dealer-spot, .you-spot) {
+  display: block;
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--muted);
+  font-size: var(--size-small);
+  font-weight: 600;
+  line-height: 1.2;
+}
+:root[data-table="large"] .dealer-spot { top: var(--middle); }
+:root[data-table="large"] .you-spot { top: calc(100% - 0.8rem * var(--k)); padding: 0 0.7em; border: 2px solid var(--rail); border-radius: 99px; background: var(--bg); color: var(--text); }
+:root[data-table="large"] .felt > .lamp {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  left: calc(50% + (50% - var(--seat-w) / 2) * var(--c) + var(--in-x) * (var(--seat-w) / 2 + 20px));
+  top: calc(50% + (50% - var(--seat-h) / 2) * var(--oval-y) + var(--in-y) * (var(--seat-h) / 2 + 18px));
+  box-shadow: 0 0 0 3px var(--felt), 0 0 22px 11px var(--lamp);
+}
+:root[data-table="large"] .felt > .lamp.at-you { left: 50%; top: calc(100% - 2.9rem * var(--k)); }
+:root[data-table="large"] .felt > .lamp.at-dealer { left: calc(50% - 3.1rem * var(--k)); top: var(--middle); }
+@container (max-width: 640px) {
+  :root[data-table="large"] .others .seat { --x: var(--col); --y: var(--row); }
+  :root[data-table="large"] .felt > .lamp:not(.at-you, .at-dealer) {
+    width: 20px;
+    height: 20px;
+    left: calc(50% + (50% - var(--seat-w) / 2) * var(--col) + var(--in-col) * var(--seat-w) / 2);
+    top: calc(50% + (50% - var(--seat-h) / 2) * var(--row) + var(--in-row) * var(--seat-h) / 2);
+  }
+}
+
+/* ---- Above and below the table ---- */
+#last-hand-banner { display: none; margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--panel); line-height: 1.3; overflow-wrap: anywhere; }
+#last-hand-banner.visible { display: block; }
+#last-hand-banner .winners { font-weight: 700; }
+#last-hand-banner button { min-height: var(--touch-quiet); margin: var(--space-1) var(--space-3); }
+#last-hand-banner .hint { margin-top: var(--space-1); font-size: var(--size-small); }
+@media (max-width: 640px) { .banner-board { display: none; } }
+#table-line { margin: 0 0 var(--space-2); }
+.switcher { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.switcher button { min-height: var(--touch-quiet); padding: var(--space-1) var(--space-3); }
+#activity { margin-top: var(--space-6); }
+#activity h2 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-4); }
+.stats-link { font-size: var(--size-body); font-weight: 600; }
+#log { display: flex; flex-direction: column-reverse; max-height: 14rem; overflow-y: auto; }
+#log div { flex: none; padding: var(--space-1) 0; border-bottom: 1px solid var(--line); }
+.after-table { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
 
 /* Hand history: every finished hand, each row opening to the detail. */
-details.history-panel > summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  font-size: var(--size-heading);
-  font-weight: 600;
-  color: var(--muted);
-}
-details.history-panel > summary::-webkit-details-marker { display: none; }
-details.history-panel > summary::before {
-  content: "▸";
-  display: inline-block;
-  color: var(--accent);
-  font-size: var(--size-mark);
-  transition: transform 0.15s ease;
-}
-details.history-panel[open] > summary::before { transform: rotate(90deg); }
-details.history-panel > summary:hover { color: var(--text); }
-#hand-history-count { font-weight: 400; }
-#hand-history-list { margin-top: var(--space-8); max-height: 360px; overflow-y: auto; }
-.history-empty { color: var(--muted); font-size: var(--size-note); margin: 0; }
-.history-empty button { margin-left: var(--space-5); }
-.history-entry { border-top: 1px solid var(--line); padding: 0.55rem 0; }
-.history-entry:first-child { border-top: none; padding-top: 0; }
-.history-entry > summary {
-  list-style: none;
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-5);
-  flex-wrap: wrap;
-  font-size: var(--size-note);
-}
-.history-entry > summary::-webkit-details-marker { display: none; }
-.history-hand-num { color: var(--muted); min-width: 4.5rem; }
+.history-panel > summary { font-size: var(--size-heading); font-weight: 700; line-height: 1.15; }
+#hand-history-count, #demo-history-count { font-weight: 400; }
+#hand-history-list, #demo-history-list { margin-top: var(--space-3); }
+#hand-history-list { max-height: 28rem; overflow-y: auto; }
+.history-empty { margin: var(--space-2) 0 0; color: var(--muted); }
+.history-entry { border-top: 1px solid var(--line); }
+.history-entry > summary { padding: var(--space-3) 0; }
+.history-entry > summary > span { margin-right: var(--space-3); }
+.history-hand-num { font-weight: 600; }
 .history-board { color: var(--muted); }
-.history-winners { color: var(--win); font-weight: 600; }
-.history-detail { margin: var(--space-5) 0 var(--space-1); display: flex; flex-direction: column; gap: var(--space-3); }
-.history-row { display: flex; align-items: center; gap: var(--space-5); flex-wrap: wrap; font-size: var(--size-legend); }
-.history-label { color: var(--muted); min-width: 4.5rem; }
-.history-shown { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
-.history-cards { display: flex; gap: var(--space-1); }
-.history-cards .card { width: 1.6rem; height: 2.2rem; font-size: var(--size-card-small); }
-.history-hand-desc { color: var(--muted); font-size: var(--size-caption); }
-.history-winner-row .history-label,
-.history-winner-row .history-hand-desc { color: var(--win); font-weight: 600; }
+.history-winners { font-weight: 700; }
+.history-detail { display: grid; gap: var(--space-2); padding-bottom: var(--space-3); }
+.history-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.history-label { min-width: 7rem; color: var(--muted); }
+.history-shown { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.history-cards { --w: 2.1rem; padding: 2px; }
+.history-winner-row .history-label { color: var(--text); font-weight: 700; }
+.history-winner-row .history-label::after { content: " ✓"; }
+.history-winner-row .history-hand-desc { font-weight: 700; }
 
-/* The scripted demo. */
-#demo-teaser { border-color: var(--accent); }
-#demo-teaser h2 { color: var(--text); }
-#demo-teaser p { color: var(--muted); margin: 0 0 var(--space-8); max-width: 60ch; }
-#demo-teaser p.hint { margin: var(--space-4) 0 0; }
-#demo-teaser p.hint:empty { display: none; }
-.demo-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-9); flex-wrap: wrap; }
+/* ---- The scripted demo ---- */
+#demo-panel { padding: 0; border: 0; background: none; }
+.demo-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
 .demo-head h2 { margin: 0; }
-.demo-head-buttons { display: flex; gap: var(--space-5); flex-wrap: wrap; }
-.demo-summary { color: var(--muted); margin: var(--space-1) 0 var(--space-9); }
-.demo-seats { display: flex; gap: var(--space-5); flex-wrap: wrap; margin: var(--space-7) 0 var(--space-9); }
-.demo-seat {
-  background: var(--inset);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-box);
-  padding: 0.55rem 0.75rem;
-  min-width: 128px;
-  font-size: var(--size-seat);
-  transition: box-shadow 0.2s ease, opacity 0.2s ease;
-}
-.demo-seat.acting { box-shadow: 0 0 0 2px var(--accent); }
-.demo-seat.folded { opacity: 0.4; }
-.demo-seat .name { font-weight: 600; margin-bottom: 0.15rem; }
-.demo-seat .stack { color: var(--muted); }
-.demo-seat .cards { display: flex; gap: var(--space-1); margin-top: 0.35rem; }
-.demo-seat .cards .card { width: 1.7rem; height: 2.35rem; font-size: var(--size-card-small); }
-.demo-log { display: flex; flex-direction: column; gap: var(--space-3); max-height: 260px; overflow-y: auto; padding-right: var(--space-2); }
-.demo-log.short { max-height: 220px; }
-.demo-line {
-  font-size: var(--size-play);
-  padding: var(--space-3) var(--space-5);
-  border-left: 2px solid var(--line);
-  animation: demo-line-in 0.25s ease both;
-}
+.demo-head-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.demo-summary { margin: var(--space-2) 0 var(--space-4); color: var(--muted); }
+.demo-log { display: flex; flex-direction: column; gap: var(--space-1); max-height: 17rem; overflow-y: auto; }
+.demo-line { flex: none; padding: var(--space-2) var(--space-3); border-left: 3px solid var(--line); animation: demo-line-in 0.25s ease both; }
 @keyframes demo-line-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
-.demo-line.highlight { border-left-color: var(--accent); background: var(--accent-wash); font-weight: 600; }
-.demo-done { color: var(--muted); margin-top: var(--space-7); }
-#demo-history-panel { margin-top: var(--space-9); border-top: 1px solid var(--line); padding-top: var(--space-8); }
-/* A rabbit hunt's river: never to be read as a fifth board card. */
-.card.peek { opacity: 0.75; outline: 2px dashed var(--accent); }
+.demo-line.highlight { border-left-color: var(--accent); background: var(--panel); font-weight: 600; }
+.demo-done { margin: var(--space-3) 0; color: var(--muted); }
+#demo-history-panel { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lamp { transition: none; }
+  .card.reveal-in, .demo-line { animation: none; }
+}

@@ -1,4 +1,5 @@
-// The screens around the table: taking a seat back, hand history, the scripted demo and games over several tables.
+// The screens around the table: taking a seat back, choosing a raise, hand history, the display settings, the scripted
+// demo and games over several tables.
 // The client is /app/ unless CLIENT_PATH says otherwise. Against /app/legacy/ only the screens both clients have run
 // (hand history and the demo); seats kept across reloads and switching tables exist only in the new one. Unlike reveal.browser.test.js these run against a real server, with the other players
 // played through the API.
@@ -224,6 +225,92 @@ test('pressing Start opens one socket, also once the lobby poll has seen the gam
   await tab.page.waitForTimeout(2000); // the lobby asks every 1.5 s
   assert.equal(sockets, 1);
   tab.noErrors();
+});
+
+// ---------- choosing a raise ----------
+
+test('the raise button sends what it says: a size, a typed amount, or everything', currentOnly, async (t) => {
+  const { page, tableId, bo, ann, noErrors } = await headsUp(t);
+  const raise = page.locator('#actions button.raise');
+  const live = async () => (await stateOf(tableId)).hand;
+  const stackOf = (hand, who) => hand.players.find((p) => p.player_id === who.player_id);
+  if ((await live()).current_actor === bo.player_id) await call(`/tables/${tableId}/actions`, { player_id: bo.player_id, action_type: 'CALL' }, bo.token);
+  await raise.waitFor();
+
+  // The smallest raise is offered first; half the pot and the pot are never less than it.
+  let hand = await live();
+  assert.equal(await raise.textContent(), `Raise to ${hand.current_bet + hand.min_raise}`);
+  await page.fill('#actions input', '3');
+  assert.equal(await raise.textContent(), 'At least 4');
+  assert.equal(await raise.isDisabled(), true);
+  await page.fill('#actions input', '9');
+  assert.equal(await raise.textContent(), 'Raise to 9');
+  await raise.click();
+  await until(page, (id) => latestReceivedState.hand.current_actor !== id, ann.player_id);
+  hand = await live();
+  assert.deepEqual([hand.current_bet, stackOf(hand, ann).stack], [9, 31]);
+
+  // Bo raises as little as he may; Ann answers with everything.
+  await call(`/tables/${tableId}/actions`, { player_id: bo.player_id, action_type: 'RAISE', amount: 9 + hand.min_raise }, bo.token);
+  await raise.waitFor();
+  await page.click('.sizes button:text("All in")');
+  assert.equal(await raise.textContent(), 'All in 40');
+  await raise.click();
+  await until(page, (id) => latestReceivedState.hand.current_actor !== id, ann.player_id);
+  hand = await live();
+  assert.deepEqual([hand.current_bet, stackOf(hand, ann).stack, stackOf(hand, ann).all_in], [40, 0, true]);
+  noErrors();
+});
+
+// ---------- the display settings ----------
+
+const PAGES = { '': 'felt', 'strategy.html': 'daylight', 'operator.html': 'daylight', 'analytics.html': 'daylight' };
+const display = (page) => page.evaluate(() => {
+  const { look, table, text, cards } = document.documentElement.dataset;
+  return { look, table, text, cards, background: getComputedStyle(document.body).backgroundColor };
+});
+const BACKGROUND = { felt: 'rgb(13, 42, 32)', daylight: 'rgb(238, 242, 241)', night: 'rgb(8, 9, 11)' };
+const START = { table: 'small', text: 'normal', cards: 'two' };
+
+test('each page starts with its own look; a choice holds for all four, in every tab, after a reload and never on paper', currentOnly, async (t) => {
+  const tabs = {};
+  let context;
+  for (const [name, look] of Object.entries(PAGES)) {
+    const tab = await openPage(t, context);
+    context = tab.context;
+    await tab.page.goto(`${base}/app/${name}`);
+    assert.deepEqual(await display(tab.page), { look, ...START, background: BACKGROUND[look] }, name);
+    tabs[name] = tab;
+  }
+
+  // One tab chooses; the others follow without a reload.
+  await tabs['strategy.html'].page.click('look-settings button:text("Night")');
+  const table = tabs[''].page;
+  await table.click('look-settings summary');
+  for (const choice of ['Large', 'Largest', 'Four colours']) await table.locator('look-settings .display-panel').getByRole('button', { name: choice, exact: true }).first().click();
+  const chosen = { look: 'night', table: 'large', text: 'largest', cards: 'four', background: BACKGROUND.night };
+  for (const [name, { page, noErrors }] of Object.entries(tabs)) {
+    await until(page, () => document.documentElement.dataset.cards === 'four');
+    assert.deepEqual(await display(page), chosen, name);
+    await page.reload();
+    assert.deepEqual(await display(page), chosen, `${name} after a reload`);
+    assert.equal(await page.locator('look-settings button:text("Night")').getAttribute('aria-pressed'), 'true');
+    await page.emulateMedia({ media: 'print' });
+    assert.equal((await display(page)).background, BACKGROUND.daylight, `${name} on paper`);
+    noErrors();
+  }
+});
+
+test('a damaged or blocked store leaves the settings working for the page', currentOnly, async (t) => {
+  const { page, noErrors } = await openPage(t);
+  await page.evaluate(() => localStorage.setItem('holdemplus.look', '{"look":"plaid","table":7'));
+  await page.reload();
+  assert.equal((await display(page)).look, 'felt');
+  await page.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); });
+  await page.reload();
+  await page.click('look-settings button:text("Daylight")');
+  assert.equal((await display(page)).background, BACKGROUND.daylight);
+  noErrors();
 });
 
 // ---------- hand history ----------
