@@ -42,12 +42,20 @@ def restart():
 
 def everything(game):
     """All that anyone can read about a game."""
+    def read(*args, **kwargs):
+        view = state(game, *args, **kwargs)
+        # The time of day, and when the blinds go up: later by as long as the server was down.
+        del view["server_time"]
+        if view.get("hand"):
+            del view["blinds"]["next_at"]
+        return view
+
     session = api.TABLES[game]
-    views = {None: state(game)}
+    views = {None: read()}
     for table in views[None]["tables"]:
-        views[table["table"]] = state(game, table=table["table"])
+        views[table["table"]] = read(table=table["table"])
     for pid in session.player_ids:
-        views[pid] = state(game, pid)
+        views[pid] = read(pid)
     return (
         views,
         client.get(f"/tables/{game}/hands?limit=500").json(),

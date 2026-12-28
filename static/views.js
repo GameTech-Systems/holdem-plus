@@ -138,7 +138,7 @@ function Seat({ seat, label, place, cls }) {
         ${seat.stack !== undefined && html`<div class="stack"><span class="unseen">Stack: </span><${Figure} n=${seat.stack} /></div>`}
         <div class="state">
           ${seat.you && marks}
-          ${seat.active && !seat.you && html`<span>To act</span>`}
+          ${seat.away && !seat.you && !seat.wins ? html`<span>Away</span>` : seat.active && !seat.you && html`<span>To act</span>`}
           ${seat.bet > 0 && html`<span class="bet">Bet ${chips(seat.bet)}</span>`}
           ${seat.folded && html`<span>Folded</span>`}
           ${seat.allIn && html`<span class="badge allin">All in</span>`}
@@ -213,6 +213,7 @@ function LiveTable({ store, on }) {
             <h2>${felt.say}</h2>
             ${" "}<p>${felt.figure > 0 && html`<b class="number">${chips(felt.figure)}</b> `}${felt.detail}</p>
           </div>
+          ${felt.left && html`<b class="time-left" role="timer" aria-label=${`Time to act: ${felt.left}`}>${felt.left}</b>`}
         </div>
         <div class="actions" id="actions"><${Controls} controls=${felt.controls} on=${on} /></div>`}
     </${Table}>`;
@@ -344,6 +345,31 @@ function SeveralTables({ multi, busy, on, name }) {
     </details>`;
 }
 
+const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+// The start page of somebody who opened an invite link: a name, and they are in.
+function Invited({ hidden, hint, invite, busy, on }) {
+  const name = createRef();
+  const join = (e) => {
+    e.preventDefault();
+    on.joinTable(name.current.value, invite.tableId);
+  };
+  return html`
+    <section class="panel" id="invite-panel" hidden=${hidden}>
+      <h2>You are invited to a table</h2>
+      <p id="invite-players">${invite.players.length ? `At the table: ${listed(invite.players)}.` : `Table ${invite.tableId}.`}</p>
+      <form class="row" onSubmit=${join}>
+        <div>
+          <label for="invite-name">Your name</label>
+          <input type="text" id="invite-name" ref=${name} placeholder="Guest" />
+        </div>
+        <div><button id="btn-join-invite" disabled=${busy}>Join the table</button></div>
+      </form>
+      <p class="hint" id="invite-hint">${hint}</p>
+      <button class="secondary" id="btn-decline-invite" onClick=${on.declineInvite}>Start a table of my own instead</button>
+    </section>`;
+}
+
 function Setup({ hidden, hint, multi, busy, on }) {
   const name = createRef();
   const joinId = createRef();
@@ -358,7 +384,11 @@ function Setup({ hidden, hint, multi, busy, on }) {
         <div>
           <button id="btn-new-table" disabled=${busy} onClick=${() => on.newTable(name.current.value)}>New table</button>
         </div>
+        <div>
+          <button class="secondary" id="btn-practice" disabled=${busy} onClick=${() => on.practice(name.current.value)}>Play a practice opponent</button>
+        </div>
       </div>
+      <p class="hint">A new table is for you and the people you send its link to. The practice opponent is for playing alone.</p>
       <div class="row join-row">
         <div>
           <label for="join-table-id">Or join an existing table id</label>
@@ -375,15 +405,25 @@ function Setup({ hidden, hint, multi, busy, on }) {
 }
 
 function Lobby({ hidden, store, on }) {
+  const { seated, names, playerId } = store;
   return html`
     <section class="panel" id="lobby-panel" hidden=${hidden}>
       <h2>Table <span id="lobby-table-id">${store.tableId}</span></h2>
-      <p>Share this table's id with another browser tab or player so they can join before you start.</p>
-      <p class="seated">Seated: <b class="number"><span id="lobby-seated">${store.seated}</span> / <span id="lobby-max">${store.maxSeats}</span></b></p>
+      <label for="invite-link">Send this link to the people you want to play with</label>
+      <div class="row">
+        <div><input type="text" id="invite-link" readonly value=${hidden ? "" : on.inviteLink()} onFocus=${(e) => e.currentTarget.select()} /></div>
+        <div><button class="secondary" id="btn-copy-invite" onClick=${on.copyInvite}>Copy the link</button></div>
+        ${on.shareInvite && html`<div><button class="secondary" id="btn-share-invite" onClick=${on.shareInvite}>Share</button></div>`}
+      </div>
+      <p class="hint" id="lobby-hint" role="status">${store.lobbyHint}</p>
+      <p class="seated">Seated: <b class="number"><span id="lobby-seated">${seated.length}</span> / <span id="lobby-max">${store.maxSeats}</span></b></p>
+      <ol id="lobby-players">
+        ${seated.map((id) => html`<li key=${id}>${nameOf(names, id)}${id === playerId && " (you)"}</li>`)}
+      </ol>
       <p class="hint" id="lobby-tables" hidden=${!(store.tableSize < store.maxSeats)}>Tables of ${store.tableSize}: a
         second table needs more than ${store.tableSize} players to have joined before the start.</p>
-      <button id="btn-start-table" disabled=${store.busy} onClick=${on.startTable}>Start table</button>
-      <p class="hint" id="lobby-hint">${store.lobbyHint}</p>
+      <button id="btn-start-table" disabled=${store.busy || seated.length < 2} onClick=${on.startTable}>Start table</button>
+      <p class="hint">${seated.length < 2 ? "The game can start once somebody else has joined." : "Nobody can join after the start."}</p>
       <button class="secondary" id="btn-leave-lobby" onClick=${on.leave}>Back to the start page</button>
     </section>`;
 }
@@ -404,10 +444,12 @@ export function App({ store, on }) {
   const atStart = store.screen === "setup" && !store.resuming;
   const choosing = atStart && !store.demo;
   return html`
-    <${DemoTeaser} hidden=${!choosing} hint=${store.demoHint} on=${on} />
+    <${DemoTeaser} hidden=${!choosing || !!store.invite} hint=${store.demoHint} on=${on} />
     <${Demo} demo=${atStart ? store.demo : null} on=${on} />
     <${SavedSeats} hidden=${!choosing} seats=${store.saved} on=${on} />
-    <${Setup} hidden=${!choosing} hint=${store.setupHint} multi=${store.multi} busy=${store.busy} on=${on} />
+    ${store.invite && html`
+      <${Invited} hidden=${!choosing} hint=${store.setupHint} invite=${store.invite} busy=${store.busy} on=${on} />`}
+    <${Setup} hidden=${!choosing || !!store.invite} hint=${store.setupHint} multi=${store.multi} busy=${store.busy} on=${on} />
     <p class="hint" id="resuming" hidden=${!store.resuming}>Taking your seat back…</p>
     <${Lobby} hidden=${store.screen !== "lobby"} store=${store} on=${on} />
     <section id="game-section" hidden=${store.screen !== "game"}>

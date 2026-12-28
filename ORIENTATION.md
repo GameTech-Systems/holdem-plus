@@ -26,8 +26,9 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 | `analytics.py`, `demo_showcase.py` | Instrumentation; two scripted showcase hands. |
 | `api.py` | REST + WebSocket layer. State in memory, single process; one game can span several tables. |
 | `persistence.py` | Optional SQLite copy of the games, on when `HOLDEM_PLUS_DB` is set. |
+| `practice_opponent.py` | The opponent the server plays for somebody alone. It is given only what its seat can see. |
 | `demo_limits.py` | Per-IP rate limits, table and seat caps, idle cleanup for the public demo (used by `api.py`). |
-| `test_*.py` | 396 tests (`pytest -q`). |
+| `test_*.py` | 413 tests (`pytest -q`). |
 | `static/tokens.css`, `shared.css`, `look.js`, `fonts/` | The look of the table client, stats page, Strategy Guide and operator page. `tokens.css` has every colour, font, text size, spacing step and touch size by name, for the three looks (Felt, Daylight, Night); change the look here. `shared.css` has the top bar, buttons, panels and tables. `look.js` has the visitor's settings. `test_styles.py` fails if a page brings a colour or text size of its own, or a look is hard to read. The zip upload does not take `fonts/`. |
 | `static/reveal.js` | When a finished hand is replayed on the felt, in what order and how fast. No DOM. |
 | `static/index.html`, `app.js`, `views.js`, `panels.js`, `seats.js`, `sizes.js`, `demo.js`, `style.css`, `vendor/` | The table client (Preact + htm, vendored, no build step), served at `/app/`. Table, demo, hand history, several tables, seats kept across reloads. `/app/next/` and `/app/legacy/`, earlier addresses, redirect here. The zip upload does not take `vendor/`: change it by git. |
@@ -43,7 +44,7 @@ Repo: https://github.com/GameTech-Systems/holdem-plus
 
 1. `git clone https://github.com/GameTech-Systems/holdem-plus.git` (network access has varied between sessions;
    try it before assuming either way). If it works, the clone is the source of truth, not any pasted copy.
-2. `bash sim/run_checks.sh py` should end `396 passed`. `bash sim/run_checks.sh sim` (2 to 4 minutes on 4 cores) runs every
+2. `bash sim/run_checks.sh py` should end `413 passed`. `bash sim/run_checks.sh sim` (2 to 4 minutes on 4 cores) runs every
    simulator and evaluator check and confirms `static/strategy.html` still matches a fresh simulation exactly.
 3. Read `HANDOFF.md` section 0 and 1.
 

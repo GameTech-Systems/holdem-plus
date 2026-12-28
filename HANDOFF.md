@@ -25,6 +25,13 @@ dead). The offer is "Rabbit Runner: see the river for 1", and the card bought ap
 (`last_hand.rabbit_hunt`). Results read "Bo wins 82", which is the pot, not the gain. The demo ends with "Get seated";
 `/app/#demo` starts it. On a wide screen the pot is beside the board.
 
+**Company and clocks.** An invite link (`?join=`), a lobby that lists names, and a practice opponent for one person alone.
+`api.py`, "Keeping time": one background task looks at every table twice a second. It makes the practice opponent's
+move, and checks or folds for a player whose 60 seconds are up, but only while another player still in the game is
+connected and not away. Tests call `_tick()` with the time they want, and the task itself runs only when the app is
+started (not under a plain `TestClient(app)`). The table shows the time left to act and the time to the next blinds,
+and the browser tab says "Your turn".
+
 A game saved by older code cannot be read by this version (its fields changed) and is dropped at the first start.
 
 **Verified.** `run_checks.sh py` and `client`, in headless Chromium against a local server. Nobody has clicked through it.
@@ -76,7 +83,6 @@ or the guide's numbers, regenerate, then run `bash sim/run_checks.sh sim` and `b
 
 ## 3. Not built
 
-No action clock (one absent player stalls their table), no auth beyond guest tokens, and
-no program that models deep-stack play (re-raises and postflop). The engine does not let several short
+No auth beyond guest tokens, and no program that models deep-stack play (re-raises and postflop). The engine does not let several short
 all-ins that add up to a full raise reopen the betting. Cards are turned face up during an all-in replay only when
 every player left is all in. Details and sizing are in `POLISH_PLAN.md`.

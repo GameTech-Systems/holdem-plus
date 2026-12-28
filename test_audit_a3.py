@@ -382,10 +382,16 @@ def test_spectators_cannot_lock_out_players_and_errors_go_only_to_the_sender():
             assert "viewers" in one_too_many.receive_json()["message"]
         with client.websocket_connect(f"{url}?player_id={guests[0]}") as player:
             assert player.receive_json()["type"] == "state"
+
+        def error_for(ws):
+            """The next error. A state may come first: a player who connects can start the clock of another."""
+            message = ws.receive_json()
+            return message if message["type"] == "error" else ws.receive_json()
+
         opened[0].send_json({"type": "junk"})
-        assert opened[0].receive_json()["type"] == "error"
+        assert error_for(opened[0])["type"] == "error"
         opened[1].send_json({"type": "junk"})
-        assert opened[1].receive_json()["type"] == "error"
+        assert error_for(opened[1])["type"] == "error"
         # opened[0] got nothing from opened[1]'s mistake: its next message answers its own.
         opened[0].send_text("x")
         assert "JSON" in opened[0].receive_json()["message"]

@@ -28,8 +28,9 @@ analytics.py                hands/hour, pot vs blinds, showdown frequency, hand-
 demo_showcase.py            three scripted, deterministic showcase hands (GET /demo/script)
 api.py                      REST + WebSocket layer
 persistence.py              optional SQLite copy of the games, so a restart keeps them
+practice_opponent.py        the opponent the server plays for somebody who is alone
 example_usage.py            runnable orchestrator example
-test_*.py                   396 tests (pytest)
+test_*.py                   413 tests (pytest)
 static/index.html, app.js   the demo table client (Preact, no build step), served at /app/; links to the Strategy Guide
 static/tokens.css           every colour, font, text size and spacing step of the four pages, in three looks
 static/look.js              the display settings: look, text size, table picture, four-colour cards
@@ -50,7 +51,7 @@ Everything above the API layer is dependency-free standard-library Python.
 
 ```bash
 pip install -r requirements.txt
-bash sim/run_checks.sh py        # pytest: 396 passed
+bash sim/run_checks.sh py        # pytest: 413 passed
 bash sim/run_checks.sh client    # the table client's tests, and that no words leave their boxes (needs Node 22 and
                                  # Playwright with Chromium)
 bash sim/run_checks.sh sim       # simulator + evaluator validation + strategy-page match, 2 to 4 minutes on 4 cores
@@ -92,7 +93,17 @@ Without `player_id`, `/state` and the WebSocket give the public spectator view (
 tables (up to 30 players, 3 to 10 seats a table), balanced and broken as players bust out. The URLs stay the same:
 a seated player is shown, and acts at, their own table; `?table=T2` on `/state` or the WebSocket looks at another,
 and on `/hands` narrows the log to it. `/state` lists the `tables`, the `viewing_table`, `your_table` and each
-finished player's `places`. The demo page can join such a game by its id but has no control for creating one.
+finished player's `places`. The start page makes one under
+"A game over several tables".
+
+**Inviting people, or playing alone.** The lobby gives a link (`/app/?join=<table_id>`) that asks for a name and nothing
+else. "Play a practice opponent" seats one the server plays (`POST /tables/<id>/practice`, before the start, one to a
+game); it sees only its own cards and the board (`practice_opponent.py`).
+
+**Clocks.** A player has 60 seconds to act while another player is connected and waiting; then the server checks for
+them if that is free, and otherwise folds. They are `away` on `/state`, with 10 seconds a turn, until they act. Nobody
+is hurried when nobody waits, so a game everyone has left stands still. `hand.turn_ends_at` and `blinds.next_at` say when
+time is up, on the server's clock (`server_time`).
 
 **Keeping games across restarts.** Set `HOLDEM_PLUS_DB` to a file path and every change is written to it; see
 "Keeping games" in `DEPLOYMENT.md`. Off by default.
@@ -162,6 +173,6 @@ To re-run everything: `bash sim/run_checks.sh sim`.
 
 ## Known scope limits
 
-Single-process: games live in memory (with an optional copy on disk), there is no auth beyond guest tokens, no
-action clock. The table client at `/app/` (Preact, no build step, no fork) keeps the seat
+Single-process: games live in memory (with an optional copy on disk), there is and there is no auth beyond guest
+tokens. The table client at `/app/` (Preact, no build step, no fork) keeps the seat
 across reloads.

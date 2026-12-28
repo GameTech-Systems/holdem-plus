@@ -20,6 +20,7 @@ import json
 import os
 import random
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -101,7 +102,7 @@ class Table:
         # The server pushes a socket its view only when that view changed.
         if self.socket is not None:
             now = {"type": "state", **self.state()}
-            if now != self.states[-1]:
+            if now != self.states[-1]:  # the clock is stopped (pinned), so server_time is always the same
                 self.states.append(self.socket.receive_json())
 
     def finish_hand(self, choose):
@@ -233,15 +234,16 @@ SCENARIOS = {
 def pinned(name, seed):
     """Seeds the game's RNG and numbers its ids and tokens, then puts everything back."""
     count = itertools.count(1)
-    originals = (uuid.uuid4, secrets.token_urlsafe, api.Tournament.__dict__["create"])
+    originals = (uuid.uuid4, secrets.token_urlsafe, api.Tournament.__dict__["create"], time.time)
     create = api.Tournament.create
     uuid.uuid4 = lambda: uuid.UUID(hex=hashlib.sha256(f"{name}-{next(count)}".encode()).hexdigest()[:32])
     secrets.token_urlsafe = lambda _n=None: f"fixture-token-{next(count)}"
+    time.time = lambda: 1_000_000_000.0  # nobody's time to act runs out while a scenario plays
     api.Tournament.create = lambda **kwargs: create(**kwargs, rng=random.Random(seed))
     try:
         yield
     finally:
-        uuid.uuid4, secrets.token_urlsafe, api.Tournament.create = originals
+        uuid.uuid4, secrets.token_urlsafe, api.Tournament.create, time.time = originals
 
 
 def record(name, seed=None):

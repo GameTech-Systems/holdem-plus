@@ -25,7 +25,8 @@ summary { cursor: pointer; }
 .saved-seat span { flex: 1 1 14rem; overflow-wrap: anywhere; }
 #demo-teaser { border-color: var(--accent); }
 .seated b { font-size: var(--size-heading); }
-#btn-leave-lobby { display: block; margin-top: var(--space-4); }
+#lobby-players { margin: var(--space-1) 0 var(--space-4); padding-left: 1.6em; overflow-wrap: anywhere; }
+#btn-leave-lobby, #btn-decline-invite { display: block; margin-top: var(--space-4); }
 
 /* ---- Playing cards ---- */
 .card, .slot { flex: none; width: var(--w); height: calc(var(--w) * 1.32); border-radius: calc(var(--w) * 0.12); }
@@ -135,6 +136,7 @@ summary { cursor: pointer; }
 #turn-hint h2 { margin: 0; font-size: var(--size-title); line-height: 1.1; }
 #turn-hint p { margin: 0; color: var(--muted); }
 #turn-hint b { color: var(--text); font-size: var(--size-title); line-height: 1; }
+.time-left { flex: none; font: var(--weight-number) var(--size-title)/1 var(--font-number); }
 .demo-say { margin: 0; font-size: var(--size-heading); font-weight: 700; line-height: 1.15; }
 
 .actions { min-height: calc(var(--touch-main) + var(--space-2) + var(--touch-quiet)); } /* so nothing moves when it is not your turn */

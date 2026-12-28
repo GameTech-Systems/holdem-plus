@@ -62,7 +62,7 @@ function snapshot() {
   const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const banner = document.getElementById('last-hand-banner');
   return {
-    pot: document.getElementById('pot-line').textContent,
+    pot: document.getElementById('pot-line').textContent.replace(/, \d+\/\d+ in .*$/, ''), // not the minutes to the next blinds
     skip: all('#actions button').some((b) => b.textContent === 'Skip'),
     banner: banner.classList.contains('visible') ? banner.textContent.replaceAll('\uFE0E', '') : null,
     board: all('#community-cards .card').map(card),

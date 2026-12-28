@@ -32,6 +32,9 @@ const memory = createSeatMemory({
   api: API_BASE, local: storage("localStorage"), session: storage("sessionStorage"),
 });
 
+const TITLE = document.title;
+const clockAhead = new WeakMap(); // each state -> how far the server's clock was ahead of this browser's when it came, in ms
+
 const store = {
   screen: "setup", // "setup", "lobby" or "game"
   resuming: false, // a reload is taking this tab's seat back
@@ -41,13 +44,15 @@ const store = {
   multi: { players: 12, size: 6 }, // the choices for a game over several tables
   busy: false, // a guest, a table or a seat is being asked for: the buttons for it wait
   gone: false, // the server no longer has this table
+  invite: params.get("join") ? { tableId: params.get("join"), players: [] } : null, // this page was opened with an invite link
   setupHint: "",
   lobbyHint: "",
   playerId: null,
   tableId: null,
   maxSeats: null,
   tableSize: null,
-  seated: 0,
+  seated: [], // the ids of everyone at the table, in the order they joined
+  away: [], // players whose time to act ran out, until they act again
   names: {}, // player id -> the name each guest typed
   lastHand: null, // the finished hand the banner describes
   tableLine: "", // which table of how many, for a game spread over several
@@ -67,6 +72,8 @@ const store = {
     say: "", // whose turn it is, or what is being shown
     figure: 0, // the amount to call, when there is one, and
     detail: "", // the words after it
+    clock: null, // what runs out and when, by this browser's clock: see runClock()
+    left: "", // of the time to act, when somebody is waiting for it
     controls: { kind: "none" }, // or "turn", "skip", "again"
   },
 };
@@ -87,6 +94,7 @@ root.replaceChildren();
 
 function draw() {
   document.documentElement.dataset.screen = store.screen; // the stylesheet clears the top of the page for a game
+  document.title = felt.controls.kind === "turn" ? "Your turn \u2013 Hold'em Plus" : TITLE; // seen from another tab
   render(h(App, { store, on }), root);
 }
 
@@ -178,6 +186,78 @@ async function joinTable(name, tableId) {
   }
 }
 
+/** A table for one: the server plays the other seat. */
+async function practice(name) {
+  store.setupHint = "Setting up your table\u2026";
+  draw();
+  try {
+    await takeGuest(name);
+    const table = await post("/tables", { max_seats: 2, starting_stack: 40 });
+    store.tableId = table.table_id;
+    store.maxSeats = table.max_seats;
+    store.tableSize = table.table_size;
+    const me = { player_id: store.playerId };
+    for (const step of ["join", "practice", "start"]) await post(`/tables/${store.tableId}/${step}`, me);
+    rememberSeat();
+    enterGame();
+  } catch (e) {
+    store.setupHint = e.message;
+    draw();
+  }
+}
+
+/** The address that opens this page at a table's door, or without one just this page. */
+function pageAddress(tableId) {
+  const query = new URLSearchParams(params); // keeps ?api=
+  query.delete("join");
+  if (tableId) query.set("join", tableId);
+  const { origin, pathname } = window.location;
+  return `${origin}${pathname}${query.size ? `?${query}` : ""}`;
+}
+
+async function copyInvite() {
+  try {
+    await navigator.clipboard.writeText(pageAddress(store.tableId));
+    store.lobbyHint = "Link copied. Send it to the people you want to play with.";
+  } catch (e) {
+    const field = document.getElementById("invite-link");
+    field.focus();
+    field.select();
+    store.lobbyHint = "Copy the link from the box above.";
+  }
+  draw();
+}
+
+function shareInvite() {
+  navigator.share({ title: "Hold'em Plus", text: "Join my table", url: pageAddress(store.tableId) }).catch(() => {}); // closed without choosing
+}
+
+/** Who is at the table of an invite link, or why it can no longer be joined. */
+async function readInvite() {
+  const { invite } = store;
+  let problem = "";
+  try {
+    const state = await api(`/tables/${encodeURIComponent(invite.tableId)}/state`);
+    invite.players = state.seated_players.map((pid) => state.display_names[pid]);
+    if (state.status !== "waiting") problem = "The game you were invited to has already started.";
+    else if (invite.players.length >= state.max_seats) problem = "The table you were invited to is full.";
+  } catch (e) {
+    if (isGone(e)) problem = "The table you were invited to is no longer there.";
+  }
+  if (store.invite !== invite || store.screen !== "setup" || store.busy) return;
+  if (problem) {
+    store.invite = null;
+    store.setupHint = `${problem} You can start one of your own.`;
+  }
+  draw();
+}
+
+function declineInvite() {
+  store.invite = null;
+  store.setupHint = "";
+  draw();
+}
+
 async function startTable() {
   try {
     await post(`/tables/${store.tableId}/start`, { player_id: store.playerId });
@@ -186,6 +266,11 @@ async function startTable() {
     store.lobbyHint = "Could not start: " + e.message;
     draw();
   }
+}
+
+function showSeated(state) {
+  store.seated = state.seated_players;
+  Object.assign(store.names, state.display_names);
 }
 
 function enterLobby() {
@@ -210,7 +295,7 @@ async function refreshLobby() {
     setTimeout(refreshLobby, 1500); // the server may be restarting
     return;
   }
-  store.seated = state.seated_players.length;
+  showSeated(state);
   draw();
   if (state.status === "in_progress") {
     enterGame();
@@ -225,6 +310,7 @@ function enterGame() {
   draw();
   connectSocket();
   setInterval(checkMyTurn, 2000);
+  setInterval(() => { if (runClock()) draw(); }, 1000);
   // Back in sight or back online: do not wait for the next try.
   for (const [where, what] of [[document, "visibilitychange"], [window, "online"]]) {
     where.addEventListener(what, () => {
@@ -277,7 +363,7 @@ async function takeBack(seat) {
   guestName = seat.name;
   store.maxSeats = state.max_seats;
   store.tableSize = state.table_size;
-  store.seated = state.seated_players.length;
+  showSeated(state);
   rememberSeat();
   if (state.status === "waiting") enterLobby();
   else enterGame();
@@ -307,7 +393,7 @@ function forgetSeat(seat) {
   draw();
 }
 
-const reload = () => { window.location.href = window.location.pathname + window.location.search; };
+const reload = () => { window.location.href = pageAddress(); };
 
 function leave() {
   memory.leave();
@@ -343,6 +429,7 @@ function tableGone() {
 
 function showGone() {
   felt.light = [];
+  felt.left = "";
   for (const seat of felt.seats) seat.active = false;
   says("This table has ended", "The server restarted, or nobody had used it for a while. The chips were play money, so nothing is lost.");
   felt.controls = { kind: "again" };
@@ -408,14 +495,16 @@ function watch(table) {
   felt.controls = { kind: "none" };
   felt.pot = null;
   felt.potLine = "";
+  felt.clock = null;
+  felt.left = "";
   says(`Going to ${tableName(table)}\u2026`);
   reveal.feltCleared();
   draw();
   connectSocket();
 }
 
-// While another table is up, the updates say nothing about this player's own. There is no action clock, so a
-// turn missed here would stop that table for everyone: ask, and go back when it comes.
+// While another table is up, the updates say nothing about this player's own: ask, and go back when their
+// turn comes.
 async function checkMyTurn() {
   if (!store.watching || !store.yourTable) return;
   let mine;
@@ -568,6 +657,8 @@ function says(say, detail = "", figure = 0) {
 /** Every state from the server comes through here. */
 function receive(state) {
   if (state.display_names) Object.assign(store.names, state.display_names);
+  // Once: a state that waits for a replay to end comes through here again, later.
+  if (!clockAhead.has(state)) clockAhead.set(state, state.server_time * 1000 - Date.now());
   window.latestReceivedState = state; // read by tools/browser_pass.js and the client tests
   store.history.count = state.hands_completed || 0;
   if (reveal.offer(state)) return; // a replay has the felt; it draws the newest state when it ends
@@ -577,8 +668,16 @@ function receive(state) {
   }
 
   showLastHand(state.last_hand);
+  showAway(state.away || []);
   showLive(state);
   draw();
+}
+
+function showAway(away) {
+  for (const pid of away.filter((id) => !store.away.includes(id))) {
+    log(pid === store.playerId ? "You ran out of time to act." : `${nameOf(store.names, pid)} ran out of time to act.`);
+  }
+  store.away = away;
 }
 
 function showLastHand(lastHand) {
@@ -601,6 +700,7 @@ function seatFrom(p, hand = {}) {
     active: p.player_id === hand.current_actor,
     marks: marksOf(p.player_id, hand),
     folded: !!p.folded,
+    away: store.away.includes(p.player_id),
     allIn: !!p.all_in,
     wins: !!(hand.is_complete && hand.payouts && hand.payouts[p.player_id]),
     stack: p.stack,
@@ -646,6 +746,9 @@ function showTables(state) {
 }
 
 function tableLine(state, place) {
+  if (store.away.includes(store.playerId) && !place) {
+    return "You ran out of time, so the server checked or folded for you. Press a button at your next turn to play on.";
+  }
   if (!store.several) {
     if (!place) return "";
     if (place === 1) return "You won the game.";
@@ -679,6 +782,8 @@ function showLive(state) {
     felt.light = [];
     felt.pot = null;
     felt.potLine = "";
+    felt.clock = null;
+    felt.left = "";
     reveal.feltCleared();
     if (state.status === "complete") {
       const champions = Object.entries(state.places || {})
@@ -695,9 +800,41 @@ function showLive(state) {
   felt.board = hand.community_cards || [];
   felt.seats = hand.players.map((p) => seatFrom(p, hand));
   felt.pot = hand.pot_total;
-  felt.potLine = hand.is_complete ? "Hand complete" : `Blinds ${hand.small_blind}/${hand.big_blind}`;
+  startClock(state, hand);
   reveal.liveHandShown({ handNumber: hand.hand_number, table: state.viewing_table, communityCount: felt.board.length });
   showTurn(hand);
+}
+
+/** Notes when the time to act and this level of blinds run out, and puts what is left of them on screen. */
+function startClock(state, hand) {
+  const here = (seconds) => (seconds ? seconds * 1000 - clockAhead.get(state) : null);
+  const { next_small_blind: small, next_big_blind: big, next_at: at } = state.blinds || {};
+  felt.clock = {
+    turnEnds: here(hand.turn_ends_at),
+    blinds: `Blinds ${hand.small_blind}/${hand.big_blind}`,
+    next: small ? `${small}/${big}` : "",
+    nextAt: here(at),
+  };
+  runClock();
+}
+
+/** True if a second passing changed anything on screen. */
+function runClock() {
+  const { clock, left, potLine } = felt;
+  if (!clock || store.gone) return false;
+  const seconds = (until) => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  if (clock.turnEnds) {
+    const s = seconds(clock.turnEnds);
+    felt.left = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  } else {
+    felt.left = "";
+  }
+  felt.potLine = clock.blinds;
+  if (clock.next) {
+    const s = seconds(clock.nextAt);
+    felt.potLine += s === 0 ? ", up next hand" : `, ${clock.next} in ${s > 60 ? `${Math.ceil(s / 60)} min` : `${s} s`}`;
+  }
+  return felt.left !== left || felt.potLine !== potLine;
 }
 
 function showTurn(hand) {
@@ -831,6 +968,8 @@ const reveal = createReveal({
     begin(hand) {
       felt.controls = { kind: "skip" };
       felt.light = "dealer";
+      felt.clock = null; // the hand going on meanwhile is not on screen
+      felt.left = "";
       says("The replay");
       felt.pot = Object.values(hand.payouts || {}).reduce((sum, amount) => sum + amount, 0);
       felt.potLine = `Hand #${hand.hand_number || ""} \u2014 here's how it played out`;
@@ -894,7 +1033,12 @@ const reveal = createReveal({
 const on = {
   newTable: oneAtATime(newTable),
   joinTable: oneAtATime(joinTable),
+  practice: oneAtATime(practice),
   startTable: oneAtATime(startTable),
+  declineInvite,
+  copyInvite,
+  shareInvite: navigator.share ? shareInvite : null,
+  inviteLink: () => pageAddress(store.tableId),
   act,
   pickSize,
   typeAmount,
@@ -920,8 +1064,9 @@ const on = {
 };
 
 const seat = memory.current();
-if (seat) takeBack(seat);
+if (seat && !(store.invite && store.invite.tableId !== seat.tableId)) takeBack(seat);
 else {
   showSavedSeats();
+  if (store.invite) readInvite();
   if (window.location.hash === "#demo") watchDemo(); // the link on the pages for reading
 }

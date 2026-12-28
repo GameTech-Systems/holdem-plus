@@ -593,3 +593,56 @@ test('a game over several tables: create it, look at another table, be brought b
   assert.equal(await page.locator('#table-switcher button').count(), 2);
   tab.noErrors();
 });
+
+// ---------- an invite link, playing alone, and the clocks ----------
+
+test('an invite link asks for a name and nothing else, and the lobby says who is there', async (t) => {
+  const ann = await openPage(t);
+  const tableId = await newTable(ann.page, 'Ann');
+  assert.equal(await ann.page.isDisabled('#btn-start-table'), true);
+  const link = await ann.page.inputValue('#invite-link');
+  assert.equal(link, `${base}/app/?join=${tableId}`);
+
+  const bo = await openPage(t);
+  await bo.page.goto(link);
+  await until(bo.page, () => document.querySelector('#invite-players').textContent === 'At the table: Ann.');
+  assert.equal(await bo.page.locator('#setup-panel').isVisible(), false);
+  await bo.page.fill('#invite-name', 'Bo');
+  await bo.page.press('#invite-name', 'Enter');
+  await bo.page.waitForSelector('#lobby-panel', { state: 'visible' });
+  await until(ann.page, () => document.querySelectorAll('#lobby-players li').length === 2);
+  assert.deepEqual(await ann.page.locator('#lobby-players li').allTextContents(), ['Ann (you)', 'Bo']);
+
+  // Both have the page open, so the one to act is being waited for. The tab says whose turn it is.
+  await ann.page.click('#btn-start-table');
+  await Promise.all([ann, bo].map(({ page }) => page.waitForSelector('.time-left')));
+  assert.match(await text(ann.page, '.time-left'), /^(1:00|0:5\d)$/);
+  assert.match(await text(ann.page, '#pot-line'), /^Blinds 1\/2, 2\/4 in 1[45] min$/);
+  const titles = await Promise.all([ann, bo].map(({ page }) => page.title()));
+  assert.equal(titles.filter((title) => title.startsWith('Your turn')).length, 1);
+
+  // Too late for anybody else: the link says so and offers a table of their own.
+  const cy = await openPage(t);
+  await cy.page.goto(link);
+  await until(cy.page, () => /already started/.test(document.querySelector('#setup-hint')?.textContent));
+  assert.equal(await cy.page.locator('#setup-panel').isVisible(), true);
+  for (const tab of [ann, bo, cy]) tab.noErrors();
+});
+
+test('somebody alone can play the practice opponent, with no clock on them', async (t) => {
+  const { page, noErrors } = await openPage(t);
+  await page.fill('#display-name', 'Ann');
+  await page.click('#btn-practice');
+  await page.waitForSelector('#seats .seat.you');
+  assert.deepEqual((await seatNames(page)).map((name) => name.replace(/( D| SB| BB)+$/, '')).sort(), ['Ann (you)', 'Practice player']);
+  // Whoever starts, it comes round to Ann, and after she folds the opponent carries on by itself.
+  for (let hand = 0; hand < 2; hand++) {
+    await page.waitForSelector('#actions button.danger:not([disabled])', { timeout: 20_000 });
+    assert.equal(await page.locator('.time-left').count(), 0);
+    const turn = await page.evaluate(() => latestReceivedState.hand.turn);
+    await page.click('#actions button.danger');
+    await until(page, (was) => latestReceivedState.hand.turn !== was, turn);
+    await page.waitForTimeout(450); // not a double tap
+  }
+  noErrors();
+});
